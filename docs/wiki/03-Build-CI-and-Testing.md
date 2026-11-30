@@ -46,7 +46,7 @@ The workflow does not pass `-parallel-testing-enabled NO`. It does not download 
 
 ## Tests and real weights
 
-`RuntimeBundleFixture` loads `Fixtures/runtime_bundle_stub` from the test bundle (`RuntimeBundleFixture.swift:3-11`). The stub README says it has 28 random tensors and does not prove numerical outputs (`Fixtures/README.md:28-45`).
+`RuntimeBundleFixture` loads `Fixtures/runtime_bundle_stub` from the test bundle (`RuntimeBundleFixture.swift:3-11`). The stub README says it has 28 random tensors and does not prove numerical outputs (`Fixtures/README.md:31-48`).
 
 Tokenizer parity tests skip unless `SHAP_E_BPE` or `SHAP_E_BUNDLE` is set, or `runtime_bundle/bpe_simple_vocab_16e6.txt.gz` exists (`ClipSimpleTokenizerTests.swift:11-36`). For `xcodebuild`, prefix the names with `TEST_RUNNER_` so they are forwarded:
 
@@ -59,4 +59,4 @@ xcodebuild test -scheme ShapERuntime-Package -destination 'platform=macOS' \
 
 The test file reads `SHAP_E_BPE` and `SHAP_E_BUNDLE`, not the prefixed names.
 
-`README.md:94` records one local macOS run of this scheme: 40 tests, 0 failures, then the three tokenizer tests passed once the vocabulary file was present. That run is not the GitHub Actions log.
+`README.md:99` records one local macOS run of this scheme: 40 tests, 0 failures, then the three tokenizer tests passed once the vocabulary file was present. That run is not the GitHub Actions log.

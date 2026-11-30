@@ -22,7 +22,7 @@ Partial previews inside the batch sampler also force CPU marching cubes. The com
 
 ## M3 Max red chair
 
-These numbers are copied from `README.md:90-111`. They are one local measurement, not a CI assertion.
+These numbers are copied from `README.md:95-116`. They are one local measurement, not a CI assertion.
 
 - Machine: Apple M3 Max, 14 CPU cores (10 performance, 4 efficiency), 30 GPU cores, 36 GB unified memory. macOS 27.3 (26C5047e), Xcode 27.0 (27A5252f), Swift 6.4.
 - Command: Release `ShapECLI --ab-mesh` with `--seed 7 --steps 64 --grid 64`, prompt `a red chair`, guidance left at the CLI default 15. Bundle path in the README is `~/.cache/shap-e-mlx`. mlx-swift 0.31.3.
@@ -31,6 +31,6 @@ These numbers are copied from `README.md:90-111`. They are one local measurement
 - Metal marching cubes 0.052 s. CPU marching cubes 0.816 s.
 - The README's shaded preview is `docs/red-chair.png`, 768 by 768, neutral gray, -90 degrees about X because the mesh is Z-up. `powermetrics` was not run. The README says it needs root, so there is no GPU-utilization percentage.
 
-`README.md:94` also records `xcodebuild test -scheme ShapERuntime-Package` on that machine: 40 tests, 0 failures, three CLIP tokenizer tests skipped until the vocabulary file was supplied, then those three passed.
+`README.md:99` also records `xcodebuild test -scheme ShapERuntime-Package` on that machine: 40 tests, 0 failures, three CLIP tokenizer tests skipped until the vocabulary file was supplied, then those three passed.
 
 Nothing in `Sources/` hardcodes 9,882 vertices or 39.42 seconds.

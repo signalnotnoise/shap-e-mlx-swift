@@ -1,5 +1,8 @@
 # ShapERuntime
 
+[![](https://img.shields.io/endpoint?url=https%3A%2F%2Fswiftpackageindex.com%2Fapi%2Fpackages%2Fsignalnotnoise%2Fshap-e-mlx-swift%2Fbadge%3Ftype%3Dswift-versions)](https://swiftpackageindex.com/signalnotnoise/shap-e-mlx-swift)
+[![](https://img.shields.io/endpoint?url=https%3A%2F%2Fswiftpackageindex.com%2Fapi%2Fpackages%2Fsignalnotnoise%2Fshap-e-mlx-swift%2Fbadge%3Ftype%3Dplatforms)](https://swiftpackageindex.com/signalnotnoise/shap-e-mlx-swift)
+
 A Swift package that runs the Shap-E text-to-3D and image-to-3D pipeline on Apple platforms with [MLX](https://github.com/ml-explore/mlx-swift).
 
 The library product is `ShapERuntime`. The executable product is `ShapECLI`. Model weights are not in this repository.
@@ -87,6 +90,8 @@ python3 scripts/fetch_weights.py --verify-only --output runtime_bundle
 
 The macOS job does not download weights. Unit tests use `Tests/ShapERuntimeTests/Fixtures/runtime_bundle_stub/`, a small random-weight fixture with no trained parameters. Three CLIP tokenizer parity tests throw `XCTSkip` unless `bpe_simple_vocab_16e6.txt.gz` is available via `SHAP_E_BPE`, `SHAP_E_BUNDLE`, or `runtime_bundle/bpe_simple_vocab_16e6.txt.gz`. `ClipBPELocationTests` checks the omitted `--bpe` fallback with a temporary file and does not read the weight bundle. No test in this package loads the full weight bundle. Linux cannot build the MLX Metal shaders, so there is no Linux job.
 
+The Swift Package Index also builds tvOS, watchOS, Linux, Wasm, and Android. tvOS currently succeeds, but it is not a declared or tested platform. watchOS, Linux, Wasm, and Android fail, which is expected for MLX and Metal.
+
 ## Tested on
 
 Local run on an Apple M3 Max (14 CPU cores, 10 performance and 4 efficiency, 30 GPU cores, 36 GB unified memory), macOS 27.3 (26C5047e), Xcode 27.0 (27A5252f), Swift 6.4 (swiftlang-6.4.0.33.1).
@@ -115,7 +120,7 @@ The picture at the top is a 768 by 768 shaded render of that Metal OBJ. The file
 - Mesh generation quality, Torch parity, and CPU-versus-Metal mesh checks need the downloaded weights. They are not part of the unit tests or CI. `ShapECLI --parity` and `--image-parity` also expect reference files (for example `case.json` and `python_*.npy`) that are not in this repository.
 - The stub fixture has no `clip_vision` or `image300m` tensors, so it cannot exercise image generation.
 - iOS and visionOS are declared and are not built here. `.spi.yml` asks the Swift Package Index to build those Apple platforms and to generate documentation for `ShapERuntime`. This CI workflow does not generate documentation, and there is no checked-in DocC catalog.
-- The package is tagged v0.1.0. The repository is public, which Swift Package Index listing also requires.
+- The package is tagged v0.1.0 and is listed on the Swift Package Index: https://swiftpackageindex.com/signalnotnoise/shap-e-mlx-swift
 
 ## Attribution
 

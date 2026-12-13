@@ -96,7 +96,7 @@ public final class ShapERuntime: @unchecked Sendable {
     private var imageEmbedder: ClipImageEmbedder?
     private var imageTransformer: Image300MTransformer?
     private var imageDenoiser: GaussianToKarrasDenoiser?
-    private var imageArtifact: Image300MArtifact?
+    // The transformer owns the metadata needed for sampling.
     
     public let projector: DecoderParamsProjector
     
@@ -177,31 +177,31 @@ public final class ShapERuntime: @unchecked Sendable {
         ShapELogger.debug("[ShapE] Runtime initialization completed in \(String(format: "%.2f", CFAbsoluteTimeGetCurrent() - startInit))s")
     }
 
-    /// Loads CLIP vision + image300m once. Text-only init skips ~2.3 GB of weights.
-    private func ensureImagePipeline() throws {
-        imagePipelineLock.lock()
-        defer { imagePipelineLock.unlock() }
-        if imageEmbedder != nil {
-            return
+    /// iOS stages the two image models. Other platforms cache them together.
+    private func ensureImagePipeline(_ images: MLXArray) throws -> (RuntimeTensor, Image300MTransformer, GaussianToKarrasDenoiser) {
+        #if os(iOS)
+        // The returned tensor owns evaluated CPU bytes, independent of CLIP.
+        let embeddings = try autoreleasepool {
+            try ClipImageEmbedder(artifact: bundle.loadClipVisionArtifact()).embedImagesGrid(images)
         }
-
-        ShapELogger.debug("[ShapE] Loading image pipeline (clip_vision + image300m)...")
-        let start = CFAbsoluteTimeGetCurrent()
-        let embedder = try ClipImageEmbedder(
-            artifact: try bundle.loadClipVisionArtifact()
-        )
-        let artifact = try bundle.loadImage300MArtifact()
-        let transformer = try Image300MTransformer(artifact: artifact)
-        let denoiser = try GaussianToKarrasDenoiser(
-            transformer: transformer,
-            diffusion: try bundle.loadDiffusionConfig(),
-            nCtx: artifact.nCtx
-        )
-        imageEmbedder = embedder
-        imageArtifact = artifact
-        imageTransformer = transformer
-        imageDenoiser = denoiser
-        ShapELogger.debug("[ShapE] Image pipeline loaded in \(String(format: "%.2f", CFAbsoluteTimeGetCurrent() - start))s")
+        Memory.clearCache()
+        try Task.checkCancellation()
+        let (transformer, denoiser) = try makeImageDiffusion()
+        return (embeddings, transformer, denoiser)
+        #else
+        let (embedder, transformer, denoiser) = try imagePipelineLock.withLock {
+            if let imageEmbedder, let imageTransformer, let imageDenoiser {
+                return (imageEmbedder, imageTransformer, imageDenoiser)
+            }
+            let embedder = try ClipImageEmbedder(artifact: bundle.loadClipVisionArtifact())
+            let (transformer, denoiser) = try makeImageDiffusion()
+            imageEmbedder = embedder
+            imageTransformer = transformer
+            imageDenoiser = denoiser
+            return (embedder, transformer, denoiser)
+        }
+        return (try embedder.embedImagesGrid(images), transformer, denoiser)
+        #endif
     }
 
     public typealias ShapEProgressCallback = (_ phase: String, _ step: Int, _ totalSteps: Int, _ partialMeshes: [ShapEMeshResult]?) -> Void
@@ -469,26 +469,15 @@ public final class ShapERuntime: @unchecked Sendable {
         let startGenerate = CFAbsoluteTimeGetCurrent()
         ShapELogger.debug("[ShapE] Starting image generation...")
         try await reportProgress(progress, "embedding", step: 0, total: 1)
-        try ensureImagePipeline()
-        guard
-            let imageEmbedder,
-            let imageArtifact,
-            let imageDenoiser
-        else {
-            throw ShapERuntimeError.imagePipelineUnavailable
-        }
-
-        MLX.eval()
-
         ShapELogger.debug("[ShapE] Embedding image...")
         let startEmbed = CFAbsoluteTimeGetCurrent()
         let batchedImage = batchSize > 1 ? MLX.concatenated(Array(repeating: image, count: batchSize), axis: 0) : image
-        let embeddings = try imageEmbedder.embedImagesGrid(batchedImage)
+        let (embeddings, imageTransformer, imageDenoiser) = try ensureImagePipeline(batchedImage)
 
         // The official Shap-E implementation uses zeros for unconditional image embeddings, not a solid black image.
         let uncondEmbeddings: RuntimeTensor? = nil
         let actualBatchSize = batchedImage.shape[0]
-        let latentShape = (batchSize: actualBatchSize, dLatent: imageArtifact.dLatent)
+        let latentShape = (batchSize: actualBatchSize, dLatent: imageTransformer.dLatent)
 
         ShapELogger.debug("[ShapE] Image embedding completed in \(String(format: "%.2f", CFAbsoluteTimeGetCurrent() - startEmbed))s")
         try await reportProgress(progress, "embedding", step: 1, total: 1)
@@ -608,5 +597,18 @@ public enum MeshAssemblyError: Error, LocalizedError {
         case .emptyExtraction:
             return "Marching cubes sequence evaluated and returned 0 mesh blocks without exception faults."
         }
+    }
+}
+
+private extension ShapERuntime {
+    func makeImageDiffusion() throws -> (Image300MTransformer, GaussianToKarrasDenoiser) {
+        let artifact = try bundle.loadImage300MArtifact()
+        let transformer = try Image300MTransformer(artifact: artifact)
+        let denoiser = try GaussianToKarrasDenoiser(
+            transformer: transformer,
+            diffusion: try bundle.loadDiffusionConfig(),
+            nCtx: artifact.nCtx
+        )
+        return (transformer, denoiser)
     }
 }

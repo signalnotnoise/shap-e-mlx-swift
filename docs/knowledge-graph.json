@@ -7,6 +7,7 @@
     "generated_at": "2026-11-27T18:20:00Z",
     "swift_tools_version": "6.2",
     "mlx_swift_constraint": "\"0.31.3\"..<\"0.31.5\"; Package.resolved pins 0.31.3 (revision 61b9e011e09a62b489f6bd647958f1555bdf2896). Capped below 0.31.5 because 0.31.5+ requires swift-tools-version 6.3.",
+    "image_weight_lifetime": "On iOS, each image request evaluates the CLIP grid into independent CPU bytes, releases the vision encoder and clears unused MLX buffers before loading Image300M. Only the current request holds image diffusion weights. Other platforms cache both image models.",
     "content_hash_note": "content_hashes are SHA-256 of markdown line-range citations, joined by newlines with a trailing newline. Swift symbol citations and knowledge-graph symbol nodes are not hashed."
   },
   "location_index": {

@@ -34,3 +34,5 @@ These numbers are copied from `README.md:95-116`. They are one local measurement
 `README.md:99` also records `xcodebuild test -scheme ShapERuntime-Package` on that machine: 40 tests, 0 failures, three CLIP tokenizer tests skipped until the vocabulary file was supplied, then those three passed.
 
 Nothing in `Sources/` hardcodes 9,882 vertices or 39.42 seconds.
+
+On iOS, each image request evaluates the CLIP grid into independent CPU bytes, releases the vision encoder and clears unused MLX buffers before loading Image300M. Only the current request holds image diffusion weights. Other platforms cache both image models.

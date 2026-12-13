@@ -104,6 +104,7 @@ public final class Image300MTransformer: DiffusionTransformer, @unchecked Sendab
 
     public let artifact: Image300MArtifact
     public var nCtx: Int { artifact.nCtx }
+    public var dLatent: Int { artifact.dLatent }
     public let configuration: Configuration
 
     private let inputProjectionWeight: MLXArray

@@ -15,14 +15,14 @@ The dependency is `https://github.com/ml-explore/mlx-swift` `"0.31.3"..<"0.31.5"
 Shapes below are the ones named in source comments and checks.
 
 - CLIP image input after `ImageProcessor.processCLIPImage`: float32 `[1, 224, 224, 3]`, shorter side scaled to 224, then center-cropped, CLIP mean/std applied (`ImageProcessor.swift:21-26`). The bitmap context is not flipped (`ImageProcessor.swift:61-63`).
-- CLIP text tokens are integer rows. `embedText` returns float `[batch, textProjectionDim]` after L2 normalization (`ClipTextEmbedder.swift:237-249`).
-- Text300M latent is channel-then-token: `[B, inputChannels, T]`. Output is `[B, outputChannels, T]`, documented as predicted `[eps, var]` (`Text300MTransformer.swift:356-362`).
-- `ImageParity.swift:193-194` says Karras latent storage is token-major `[B, tokens*channels]`, while the shared component input is `[B, channels, tokens]`.
-- Decoder `project` requires rank-2 latent `[B, D]` (`DecoderParamsProjector.swift:174-185`). `D` must be divisible by `latentCtx` from the artifact (`DecoderParamsProjector.swift:195-201`).
+- CLIP text tokens are integer rows. `embedText` returns float `[batch, textProjectionDim]` after L2 normalization (`ClipTextEmbedder.swift:244-256`).
+- Text300M latent is channel-then-token: `[B, inputChannels, T]`. Output is `[B, outputChannels, T]`, documented as predicted `[eps, var]` (`Text300MTransformer.swift:362-368`).
+- `ImageParity.swift:200-201` says Karras latent storage is token-major `[B, tokens*channels]`, while the shared component input is `[B, channels, tokens]`.
+- Decoder `project` requires rank-2 latent `[B, D]` (`DecoderParamsProjector.swift:179-190`). `D` must be divisible by `latentCtx` from the artifact (`DecoderParamsProjector.swift#DecoderParamsProjector.project`).
 - SDF grids are `[X, Y, Z]` float32, already border-padded. Isosurface level is 0. Output verts are `[V, 3]`, faces `[F, 3]` int32 (`MarchingCubes.swift:18-23`).
 - `MeshResult.vertices` and `faces` are `RuntimeTensor` values (`RuntimeCoreTypes.swift:56-58`). OBJ export treats vertex floats as triples and face indexes as triples (`MeshExport.swift:26-27`).
 
-`n_ctx` and `d_latent` are integers in the `text300m` family metadata (`RuntimeArtifactBundle.swift:140-141`). Do not hardcode a production latent length in new call sites. The stub comparison table is `Tests/ShapERuntimeTests/Fixtures/README.md:28-35`.
+`n_ctx` and `d_latent` are integers in the `text300m` family metadata (`RuntimeArtifactBundle.swift:157-158`). Do not hardcode a production latent length in new call sites. The stub comparison table is `Tests/ShapERuntimeTests/Fixtures/README.md:28-35`.
 
 ## Weights and integrity
 
@@ -49,15 +49,15 @@ Bundle discovery looks for `manifest.json` (`main.swift#resolveBundle`).
 
 ## Parity
 
-`ShapECLI --parity` and `--image-parity` write `.npy` dumps (`main.swift#runParityDump`, `ImageParity.swift:89`). `README.md:120` says those modes expect reference files such as `case.json` and `python_*.npy`, and those files are not in this repository. Do not claim a numeric correlation from a run that is not recorded here.
+`ShapECLI --parity` and `--image-parity` write `.npy` dumps (`main.swift#runParityDump`, `ImageParity.swift:90`). `README.md:120` says those modes expect reference files such as `case.json` and `python_*.npy`, and those files are not in this repository. Do not claim a numeric correlation from a run that is not recorded here.
 
 The M3 Max mesh counts in `README.md:114` are a recorded local A/B, not a unit-test assertion.
 
 ## Memory and Metal
 
-`ShapECLI` sets `Memory.cacheLimit` to `512 * 1024 * 1024` for the parity dump (`main.swift:266`) and to `768 * 1024 * 1024` for `--ab-mesh` (`main.swift:441`) and image parity (`ImageParity.swift:97`).
+`ShapECLI` sets `Memory.cacheLimit` to `512 * 1024 * 1024` for the parity dump (`main.swift:266`) and to `768 * 1024 * 1024` for `--ab-mesh` (`main.swift:441`) and image parity (`ImageParity.swift:98`).
 
-Volume queries default to `queryBatchSize` 65536 (`ShapERuntime.swift:274`, `STFMeshRenderer.swift:244`). `generate(prompt:)` without `batchSize` uses CPU marching cubes (`ShapERuntime.swift:247`). The batch overload and the CLI can pass `useMetalMarchingCubes: true`.
+Volume queries default to `queryBatchSize` 65536 (`ShapERuntime.swift#ShapERuntime.generate`, `STFMeshRenderer.swift:244`). `generate(prompt:)` without `batchSize` uses CPU marching cubes (`ShapERuntime.swift:243`). The batch overload and the CLI can pass `useMetalMarchingCubes: true`.
 
 Metal kernels are `countTriangles` and `extractMesh` (`MetalMarchingCubes.swift:49-51`). The library is `Bundle.module` (`MetalMarchingCubes.swift:46`). Both backends read `LookupTable.shared`, which is built from `MC_TABLE` (`MarchingCubes.swift:243`, `MetalMarchingCubes.swift:58`).
 

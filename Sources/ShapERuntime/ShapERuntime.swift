@@ -96,7 +96,6 @@ public final class ShapERuntime: @unchecked Sendable {
     private var imageEmbedder: ClipImageEmbedder?
     private var imageTransformer: Image300MTransformer?
     private var imageDenoiser: GaussianToKarrasDenoiser?
-    // The transformer owns the metadata needed for sampling.
     
     public let projector: DecoderParamsProjector
     
@@ -113,9 +112,6 @@ public final class ShapERuntime: @unchecked Sendable {
         }
     }()
     
-    // Kept artifacts for shapes
-    public let textArtifact: Text300MArtifact
-    private let decoderArtifact: DecoderParamsArtifact
     
     public let renderer: STFMeshRenderer
 
@@ -143,7 +139,7 @@ public final class ShapERuntime: @unchecked Sendable {
         // 2. Initialize diffusion transformer (infers config from artifact weights)
         ShapELogger.debug("[ShapE] Loading diffusion transformer...")
         let startTransformer = CFAbsoluteTimeGetCurrent()
-        self.textArtifact = try bundle.loadText300MArtifact()
+        let textArtifact = try bundle.loadText300MArtifact()
         self.transformer = try Text300MTransformer(artifact: textArtifact)
         ShapELogger.debug("[ShapE] Diffusion transformer loaded in \(String(format: "%.2f", CFAbsoluteTimeGetCurrent() - startTransformer))s")
 
@@ -162,7 +158,7 @@ public final class ShapERuntime: @unchecked Sendable {
         // 4. Load parameter projection info
         ShapELogger.debug("[ShapE] Loading decoder params projector...")
         let startProjector = CFAbsoluteTimeGetCurrent()
-        self.decoderArtifact = try bundle.loadDecoderParamsArtifact()
+        let decoderArtifact = try bundle.loadDecoderParamsArtifact()
         self.projector = try DecoderParamsProjector(artifact: decoderArtifact)
         ShapELogger.debug("[ShapE] Projector loaded in \(String(format: "%.2f", CFAbsoluteTimeGetCurrent() - startProjector))s")
 
@@ -294,7 +290,7 @@ public final class ShapERuntime: @unchecked Sendable {
         let uncondEmbeddings = try embedder.embedText(uncondPrompts)
 
         let actualBatchSize = embeddings.shape[0]
-        let latentShape = (batchSize: actualBatchSize, dLatent: textArtifact.dLatent)
+        let latentShape = (batchSize: actualBatchSize, dLatent: transformer.dLatent)
         ShapELogger.debug("[ShapE] Text embedding completed in \(String(format: "%.2f", CFAbsoluteTimeGetCurrent() - startEmbed))s")
         try await reportProgress(progress, "embedding", step: 1, total: 1)
 
@@ -599,6 +595,7 @@ public enum MeshAssemblyError: Error, LocalizedError {
         }
     }
 }
+
 
 private extension ShapERuntime {
     func makeImageDiffusion() throws -> (Image300MTransformer, GaussianToKarrasDenoiser) {

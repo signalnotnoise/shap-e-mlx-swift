@@ -47,10 +47,9 @@ public enum DiffusionStep {
     ) throws -> RuntimeTensor {
         let outMLX = try splitVectorForward(
             transformer: transformer,
-            xFlat: try xFlat.asMLX(),
-            t: try timesteps.asMLX().asType(.float32),
-            embeddings: try embeddings.asMLX().asType(.float32)
-        )
+            xFlat:  xFlat.asMLXLazy(),
+            t:  timesteps.asMLXLazy(),
+            embeddings:  embeddings.asMLXLazy()        )
         let outFloats = outMLX.asArray(Float.self)
         let outData   = outFloats.withUnsafeBufferPointer { Data(buffer: $0) }
         return try RuntimeTensor(
@@ -121,9 +120,9 @@ public enum DiffusionStep {
         // This is now just a bridge to the MLXInternal version
         let outMLX = try pMeanVariance(
             diffusion:     diffusion,
-            x:             try x.asMLX().asType(.float32),
-            modelOutput:   try modelOutput.asMLX().asType(.float32),
-            timesteps:     try timesteps.asMLX().asType(.int32),
+            x:             x.asMLXLazy(),
+            modelOutput:   modelOutput.asMLXLazy(),
+            timesteps:     timesteps.asMLXLazy(),
             modelMeanType: modelMeanType,
             clipDenoised:  clipDenoised
         )
@@ -163,11 +162,11 @@ public enum DiffusionStep {
 
         // --- Learned-range variance ---
         let minLog =  extractInto(
-            arr: try diffusion.posteriorLogVarianceClipped.asMLX(),
+            arr:  diffusion.posteriorLogVarianceClipped.asMLXLazy(),
             timesteps: timesteps,
             broadcastShape: x.shape
         )
-        let betasMLX = try diffusion.betas.asMLX().asType(.float32)
+        let betasMLX = diffusion.betas.asMLXLazy()
         let maxLog =  extractInto(
             arr: MLX.log(betasMLX),
             timesteps: timesteps,
@@ -183,13 +182,13 @@ public enum DiffusionStep {
         case "x_start":
             predXStart = eps
         case "epsilon":
-            let sqrtRecip = try extractInto(
-                arr: diffusion.sqrtRecipAlphasCumprod.asMLX(),
+            let sqrtRecip =  extractInto(
+                arr: diffusion.sqrtRecipAlphasCumprod.asMLXLazy(),
                 timesteps: timesteps,
                 broadcastShape: x.shape
             )
-            let sqrtRecipm1 = try extractInto(
-                arr: diffusion.sqrtRecipm1AlphasCumprod.asMLX(),
+            let sqrtRecipm1 =  extractInto(
+                arr: diffusion.sqrtRecipm1AlphasCumprod.asMLXLazy(),
                 timesteps: timesteps,
                 broadcastShape: x.shape
             )
@@ -203,13 +202,13 @@ public enum DiffusionStep {
         }
 
         // --- Posterior mean ---
-        let coef1 = try extractInto(
-            arr: diffusion.posteriorMeanCoef1.asMLX(),
+        let coef1 =  extractInto(
+            arr: diffusion.posteriorMeanCoef1.asMLXLazy(),
             timesteps: timesteps,
             broadcastShape: x.shape
         )
-        let coef2 = try extractInto(
-            arr: diffusion.posteriorMeanCoef2.asMLX(),
+        let coef2 =  extractInto(
+            arr: diffusion.posteriorMeanCoef2.asMLXLazy(),
             timesteps: timesteps,
             broadcastShape: x.shape
         )

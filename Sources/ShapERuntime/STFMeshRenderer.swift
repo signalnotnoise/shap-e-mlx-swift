@@ -10,7 +10,7 @@ private func throwIfMetalNotPermitted() throws {
 #if os(iOS) || os(visionOS)
     let state: UIApplication.State
     if Thread.isMainThread {
-        state = UIApplication.shared.applicationState
+        state = MainActor.assumeIsolated { UIApplication.shared.applicationState }
     } else {
         state = DispatchQueue.main.sync { UIApplication.shared.applicationState }
     }
@@ -73,8 +73,8 @@ public final class STFMeshRenderer: @unchecked Sendable {
             throw STFRendererError.invalidPositionsShape(artifact.bboxMax.shape)
         }
 
-        self.bboxMin = try artifact.bboxMin.asMLX().asType(.float32)
-        self.bboxMax = try artifact.bboxMax.asMLX().asType(.float32)
+        self.bboxMin =  artifact.bboxMin.asMLXLazy()
+        self.bboxMax =  artifact.bboxMax.asMLXLazy()
 
         var sw: [Int: MLXArray] = [:]
         var sb: [Int: MLXArray] = [:]
@@ -82,13 +82,13 @@ public final class STFMeshRenderer: @unchecked Sendable {
             guard let wT = artifact.staticWeights[idx] else {
                 throw STFRendererError.missingStaticWeight(layerIndex: idx)
             }
-            sw[idx] = try wT.asMLX().asType(.float32)
+            sw[idx] =  wT.asMLXLazy()
         }
         for idx in [0, 1, 2, 3, 4, 5, 6] {
             guard let bT = artifact.staticBiases[idx] else {
                 throw STFRendererError.missingStaticBias(layerIndex: idx)
             }
-            sb[idx] = try bT.asMLX().asType(.float32)
+            sb[idx] =  bT.asMLXLazy()
         }
         self.staticWeights = sw
         self.staticBiases  = sb

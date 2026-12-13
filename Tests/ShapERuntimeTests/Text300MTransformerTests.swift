@@ -155,8 +155,9 @@ final class Text300MTransformerTests: XCTestCase {
     }
 
     func testForwardWithoutTransformerLayersProjectsExpectedChannel() throws {
+        let artifact = try makeZeroLayerArtifact()
         let transformer = try Text300MTransformer(
-            artifact: makeZeroLayerArtifact(),
+            artifact: artifact,
             configuration: .init(
                 dModel: 2,
                 nLayers: 0,
@@ -165,6 +166,8 @@ final class Text300MTransformerTests: XCTestCase {
                 inputChannels: 2,
                 outputChannels: 1,
                 clipFeatureDim: 2,
+                nCtx: artifact.nCtx,
+                dLatent: artifact.dLatent,
                 tokenCond: false,
                 timeTokenCond: false,
                 usePosEmb: true
@@ -189,8 +192,9 @@ final class Text300MTransformerTests: XCTestCase {
     }
 
     func testForwardWithTokenConditioningAndZeroWeightsPreservesResidualPath() throws {
+        let artifact = try makeSingleLayerZeroArtifact()
         let transformer = try Text300MTransformer(
-            artifact: makeSingleLayerZeroArtifact(),
+            artifact: artifact,
             configuration: .init(
                 dModel: 2,
                 nLayers: 1,
@@ -199,6 +203,8 @@ final class Text300MTransformerTests: XCTestCase {
                 inputChannels: 2,
                 outputChannels: 1,
                 clipFeatureDim: 2,
+                nCtx: artifact.nCtx,
+                dLatent: artifact.dLatent,
                 tokenCond: true,
                 timeTokenCond: true,
                 usePosEmb: true

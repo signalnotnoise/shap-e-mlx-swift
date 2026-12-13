@@ -18,6 +18,7 @@ enum ImageParityDump {
         var sigmaMin: Float
         var sigmaMax: Float
         var skipMesh: Bool
+        var useReferenceGrid: Bool = false
     }
 
     private static func runtimeTensor(
@@ -183,7 +184,13 @@ enum ImageParityDump {
         // through sampling, decoder projection, SDF extraction, and CPU and
         // Metal topology checks on the same field.
         print("Stage 4/4: Swift image-to-mesh smoke...")
-        let productionGrid = try imageEmbedder.embedImagesGrid(swiftClipInput)
+        let productionGrid: RuntimeTensor
+        if options.useReferenceGrid {
+            print("  Sampling from the shared Python CLIP grid")
+            productionGrid = pythonGrid
+        } else {
+            productionGrid = try imageEmbedder.embedImagesGrid(swiftClipInput)
+        }
         let denoiser = try GaussianToKarrasDenoiser(
             transformer: transformer,
             diffusion: try bundle.loadDiffusionConfig(),
@@ -279,6 +286,7 @@ enum ImageParityDump {
         }
 
         var report: [String: Any] = [
+            "useReferenceGrid": options.useReferenceGrid,
             "steps": options.steps,
             "grid": options.grid,
             "guidance": options.guidance,

@@ -30,7 +30,7 @@ public enum MarchingCubes {
         let (X, Y, Z) = (sdf.shape[0], sdf.shape[1], sdf.shape[2])
         guard X >= 2 && Y >= 2 && Z >= 2 else { return emptyMesh() }
 
-        let lut = LookupTable.shared
+        let lookupTable = LookupTable.shared
 
         // ---- Bitmasks --------------------------------------------------------
         // For each cube corner mark positive/negative; pack 8 bits per cube.
@@ -68,8 +68,8 @@ public enum MarchingCubes {
 
         // ---- Look up triangles per cube ----------------------------------------
         let flatBits = bits.reshaped(-1).asType(Int32.self)                  // [C]
-        let localTris  = lut.cases[flatBits]                                  // [C, 5, 3]
-        let localMasks = lut.masks[flatBits]                                  // [C, 5]
+        let localTris  = lookupTable.cases[flatBits]                                  // [C, 5, 3]
+        let localMasks = lookupTable.masks[flatBits]                                  // [C, 5]
 
         guard MLX.any(localMasks).item(Bool.self) else { return emptyMesh() }
 
@@ -231,10 +231,10 @@ final class LookupTable: @unchecked Sendable {
             (0,2),(1,3),(4,6),(5,7),
             (0,4),(1,5),(2,6),(3,7)
         ]
-        var edgeToIndex: [Int64: Int] = [:]
+        var edgeToIndex = [Int32](repeating: -1, count: 64)
         for (i, (a, b)) in edgeCorners.enumerated() {
-            let lo = min(a, b); let hi = max(a, b)
-            edgeToIndex[Int64(lo) << 32 | Int64(hi)] = i
+            edgeToIndex[a * 8 + b] = Int32(i)
+            edgeToIndex[b * 8 + a] = Int32(i)
         }
 
         var casesArr  = [Int32](repeating: 0, count: 256 * 5 * 3)
@@ -246,9 +246,9 @@ final class LookupTable: @unchecked Sendable {
                 for vertIdx in 0..<3 {
                     let c1 = tri[vertIdx * 2]
                     let c2 = tri[vertIdx * 2 + 1]
-                    let lo = min(c1, c2); let hi = max(c1, c2)
-                    let edgeIdx = edgeToIndex[Int64(lo) << 32 | Int64(hi)] ?? 0
-                    casesArr[caseIdx * 15 + triIdx * 3 + vertIdx] = Int32(edgeIdx)
+                    let edgeIdx = edgeToIndex[c1 * 8 + c2]
+                    precondition(edgeIdx >= 0, "Invalid cube edge in MC_TABLE case \(caseIdx)")
+                    casesArr[caseIdx * 15 + triIdx * 3 + vertIdx] = edgeIdx
                 }
                 masksArr[caseIdx * 5 + triIdx] = true
             }

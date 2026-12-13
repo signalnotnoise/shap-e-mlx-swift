@@ -272,7 +272,7 @@ func runParityDump(bundleURL: URL, bpeURL: URL, parityDir: URL, useMetalMC: Bool
     print("Stage 1/6: tokenize...")
     let tokenRows = try runtime.tokenizer.tokenize(
         [caseConfig.prompt],
-        contextLength: runtime.embedder.artifact.contextLength
+        contextLength: runtime.embedder.contextLength
     )
     let tokenFlat = tokenRows[0]
     try writeNpyInt32(
@@ -287,7 +287,7 @@ func runParityDump(bundleURL: URL, bpeURL: URL, parityDir: URL, useMetalMC: Bool
     let embeddings = try runtime.embedder.embedText([caseConfig.prompt])
     // Match Python karras_sample_heun_mlx: uncond branch is zeros_like(embeddings), not embed("").
     // Production generate() still uses empty-string embedding; parity dumps follow MLX Python.
-    let embMLX = try embeddings.asMLX().asType(.float32)
+    let embMLX =  embeddings.asMLXLazy()
     eval(embMLX)
     let uncondZeros = try RuntimeTensor(
         name: "uncond_zeros",
@@ -308,7 +308,7 @@ func runParityDump(bundleURL: URL, bpeURL: URL, parityDir: URL, useMetalMC: Bool
         clipDenoised: true,
         seed: caseConfig.seed
     )
-    let shape = (batchSize: 1, dLatent: runtime.textArtifact.dLatent)
+    let shape = (batchSize: 1, dLatent: runtime.transformer.dLatent)
     var initX: MLXArray? = nil
     let initPath = parityDir.appendingPathComponent("python_init_x.npy")
     if FileManager.default.fileExists(atPath: initPath.path) {
@@ -460,7 +460,7 @@ func runMeshAB(
         denoiser: runtime.denoiser,
         embeddings: embeddings,
         uncondEmbeddings: uncondEmbeddings,
-        shape: (batchSize: 1, dLatent: runtime.textArtifact.dLatent),
+        shape: (batchSize: 1, dLatent: runtime.transformer.dLatent),
         config: config,
         initX: nil,
         progress: { step, total, _ in
@@ -597,6 +597,7 @@ func runMeshAB(
 struct Args {
     var parity = false
     var imageParity = false
+    var imageParitySharedGrid = false
     var skipMesh = false
     var abMesh = false
     var metalMC = false
@@ -626,6 +627,8 @@ func parseArgs() -> Args {
             args.parity = true
         case "--image-parity":
             args.imageParity = true
+        case "--image-parity-shared-grid":
+            args.imageParitySharedGrid = true
         case "--skip-mesh":
             args.skipMesh = true
         case "--ab-mesh":
@@ -682,6 +685,7 @@ func parseArgs() -> Args {
                   --guidance F          Mesh-smoke guidance (default: 15; pass 3)
                   --grid N              Mesh-smoke grid (default: 128; pass 64)
                   --skip-mesh           Stop after component outputs
+                  --image-parity-shared-grid  Sample from Python CLIP grid to isolate downstream parity
 
                 Mesh A/B (--ab-mesh):
                   --out-dir PATH        Output (default shap_e/mesh_ab)
@@ -726,7 +730,8 @@ do {
                 queryBatch: args.queryBatch,
                 sigmaMin: args.sigmaMin,
                 sigmaMax: args.sigmaMax,
-                skipMesh: args.skipMesh
+                skipMesh: args.skipMesh,
+                useReferenceGrid: args.imageParitySharedGrid
             )
         )
         exit(0)

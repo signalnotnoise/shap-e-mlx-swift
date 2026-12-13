@@ -8,17 +8,17 @@
 | --- | --- | --- |
 | `--parity` | `512 * 1024 * 1024` | `Sources/ShapECLI/main.swift:266` |
 | `--ab-mesh` | `768 * 1024 * 1024` | `Sources/ShapECLI/main.swift:441` |
-| `--image-parity` | `768 * 1024 * 1024` | `Sources/ShapECLI/ImageParity.swift:97` |
+| `--image-parity` | `768 * 1024 * 1024` | `Sources/ShapECLI/ImageParity.swift:98` |
 
 `ShapERuntime` does not set `cacheLimit`. Callers that are not `ShapECLI` keep MLX's own default. This repository does not document that default.
 
 ## Batching
 
-`generate` defaults `queryBatchSize` to 65536 and `gridSize` to 128 (`ShapERuntime.swift:273-274`). `STFMeshRenderer.extractMeshes` uses the same query-batch default (`STFMeshRenderer.swift:244-253`) and rejects a grid smaller than 2.
+`generate` defaults `queryBatchSize` to 65536 and `gridSize` to 128 (`ShapERuntime.swift#ShapERuntime.generate`). `STFMeshRenderer.extractMeshes` uses the same query-batch default (`STFMeshRenderer.swift:244-253`) and rejects a grid smaller than 2.
 
-The single-prompt `generate` always uses CPU marching cubes (`ShapERuntime.swift:247`). Metal is available on the batch overload (`ShapERuntime.swift:276`) and on `ShapECLI --ab-mesh`.
+The single-prompt `generate` always uses CPU marching cubes (`ShapERuntime.swift:243`). Metal is available on the batch overload (`ShapERuntime.swift#ShapERuntime.generate`) and on `ShapECLI --ab-mesh`.
 
-Partial previews inside the batch sampler also force CPU marching cubes. The comment is `ShapERuntime.swift:322`.
+Partial previews inside the batch sampler also force CPU marching cubes. The comment is `ShapERuntime.swift:318`.
 
 ## M3 Max red chair
 
@@ -34,5 +34,15 @@ These numbers are copied from `README.md:95-116`. They are one local measurement
 `README.md:99` also records `xcodebuild test -scheme ShapERuntime-Package` on that machine: 40 tests, 0 failures, three CLIP tokenizer tests skipped until the vocabulary file was supplied, then those three passed.
 
 Nothing in `Sources/` hardcodes 9,882 vertices or 39.42 seconds.
+
+The synchronous foreground guard in `STFMeshRenderer.swift#throwIfMetalNotPermitted` checks cancellation on the calling thread. On iOS and visionOS it reads UIKit application state on the main actor: `MainActor.assumeIsolated` when already on the main thread, or `DispatchQueue.main.sync` otherwise. Mesh extraction remains nonisolated.
+
+## Weight ownership and remaining copies
+
+Text300M and Image300M retain MLX weights and scalar configuration, while their source artifacts are local to loading (`Text300MTransformer.swift#Text300MTransformer`, `Image300MTransformer.swift#Image300MTransformer`, `ShapERuntime.swift#ShapERuntime`). Source bytes can be released once no other references retain those artifacts. Loading still temporarily holds both source bytes and converted weights.
+
+The CLIP text embedder and decoder projector retain only inference metadata and MLX weights (`ClipTextEmbedder.swift#ClipTextEmbedder`, `DecoderParamsProjector.swift#DecoderParamsProjector`). `ShapERuntime` also releases its decoder artifact after initialization. The CLIP image embedder still retains its artifact alongside MLX weights (`ClipImageEmbedder.swift#ClipImageEmbedder`). Direct byte conversion removes intermediate Swift arrays but does not eliminate that remaining source-byte retention. Retaining mapped bytes does not imply every page stays physically resident.
+
+Mesh extraction still converts MLX values through Swift arrays into `RuntimeTensor` bytes (`STFMeshRenderer.swift#STFMeshRenderer.extractMeshes`). The new `MLXRuntimeTensor` loader does not change that path. No weight-memory reduction was measured. Real-weight image component and sampling comparisons are recorded in [the Gundam validation report](../validation/2026-12-13-gundam-image-parity.md).
 
 On iOS, each image request evaluates the CLIP grid into independent CPU bytes, releases the vision encoder and clears unused MLX buffers before loading Image300M. Only the current request holds image diffusion weights. Other platforms cache both image models.

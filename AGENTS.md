@@ -13,23 +13,23 @@ Platforms in `Package.swift:6-9`: macOS 14, iOS 17, visionOS 1. CI builds and te
 
 Public entry points, `Sources/ShapERuntime/ShapERuntime.swift`:
 
-- `init(modelBundleURL:bpeVocabularyURL:)` at `ShapERuntime.swift:122`.
-- `generate(prompt:guidanceScale:numInferenceSteps:sigmaMin:sigmaMax:gridSize:queryBatchSize:seed:)` at `ShapERuntime.swift#ShapERuntime.generate` returns one `ShapEMeshResult`. Defaults include `guidanceScale` 15, `numInferenceSteps` 64, `gridSize` 128, `queryBatchSize` 65536, `seed` 0. This overload forces CPU marching cubes (`useMetalMarchingCubes: false` at `ShapERuntime.swift:247`).
-- `generate(prompt:batchSize:...)` at `ShapERuntime.swift:266-279` returns `[ShapEMeshResult]`.
-- `generate(image: CGImage, ...)` at `ShapERuntime.swift:419-432` returns `[ShapEMeshResult]`. Image guidance default is 3.
-- `generate(image: MLXArray, ...)` at `ShapERuntime.swift:454-466`. The comment on that line says the array is expected `[1, 224, 224, 3]` normalized.
+- `init(modelBundleURL:bpeVocabularyURL:)` at `ShapERuntime.swift:118`.
+- `generate(prompt:guidanceScale:numInferenceSteps:sigmaMin:sigmaMax:gridSize:queryBatchSize:seed:)` at `ShapERuntime.swift#ShapERuntime.generate` returns one `ShapEMeshResult`. Defaults include `guidanceScale` 15, `numInferenceSteps` 64, `gridSize` 128, `queryBatchSize` 65536, `seed` 0. This overload forces CPU marching cubes (`useMetalMarchingCubes: false` at `ShapERuntime.swift:243`).
+- `generate(prompt:batchSize:...)` at `ShapERuntime.swift:262-275` returns `[ShapEMeshResult]`.
+- `generate(image: CGImage, ...)` at `ShapERuntime.swift:415-428` returns `[ShapEMeshResult]`. Image guidance default is 3.
+- `generate(image: MLXArray, ...)` at `ShapERuntime.swift:450-462`. The comment on that line says the array is expected `[1, 224, 224, 3]` normalized.
 
 `ShapEMeshResult.verticesArray()` is `[Float]` of length `V * 3`. `facesArray()` is `[Int32]` of length `F * 3` (`ShapERuntime.swift#ShapEMeshResult.verticesArray`, `ShapERuntime.swift#ShapEMeshResult.facesArray`). The accessors read tensor bytes directly instead of `MLXArray.asArray`.
 
 Tensor shapes that the code states:
 
 - CLIP image preprocess: `[1, 224, 224, 3]` float32 (`ImageProcessor.swift:21-26`).
-- CLIP text embedding: `[batch, textProjectionDim]` (`ClipTextEmbedder.swift:247-249`). `textProjectionDim` is `text_projection.shape[1]` (`ClipTextEmbedder.swift:107`).
-- Text300M `predict`: latent `[B, inputChannels, T]`, timesteps `[B]`, CLIP `[B, clipFeatureDim]`, output `[B, outputChannels, T]` (`Text300MTransformer.swift:356-362`).
-- Decoder projection input: latent `[B, D]` (`DecoderParamsProjector.swift:174-175`).
+- CLIP text embedding: `[batch, textProjectionDim]` (`ClipTextEmbedder.swift:254-256`). `textProjectionDim` is `text_projection.shape[1]` (`ClipTextEmbedder.swift:114`).
+- Text300M `predict`: latent `[B, inputChannels, T]`, timesteps `[B]`, CLIP `[B, clipFeatureDim]`, output `[B, outputChannels, T]` (`Text300MTransformer.swift:362-368`).
+- Decoder projection input: latent `[B, D]` (`DecoderParamsProjector.swift:179-180`).
 - Marching cubes: SDF `[X, Y, Z]` to verts `[V, 3]` and faces `[F, 3]` (`MarchingCubes.swift:18-23`).
 
-`nCtx` and `dLatent` are manifest metadata (`RuntimeArtifactBundle.swift:140-141`). This repository does not hardcode the production latent width. The stub fixture README compares a real bundle (width 1024, 24 layers, 16 heads, 1024 timesteps) with the checked-in stub (`Tests/ShapERuntimeTests/Fixtures/README.md:28-35`). Those real-bundle numbers are not constants in the transformer. `Text300MTransformer`'s convenience init defaults `nHeads` to 16 and infers the other fields from weight shapes (`Text300MTransformer.swift:180-185`).
+`nCtx` and `dLatent` are manifest metadata (`RuntimeArtifactBundle.swift:157-158`). This repository does not hardcode the production latent width. The stub fixture README compares a real bundle (width 1024, 24 layers, 16 heads, 1024 timesteps) with the checked-in stub (`Tests/ShapERuntimeTests/Fixtures/README.md:28-35`). Those real-bundle numbers are not constants in the transformer. `Text300MTransformer`'s convenience init defaults `nHeads` to 16 and infers the other fields from weight shapes (`Text300MTransformer.swift:185-190`).
 
 ## Out of scope
 

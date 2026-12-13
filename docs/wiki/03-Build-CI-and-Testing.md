@@ -60,3 +60,13 @@ xcodebuild test -scheme ShapERuntime-Package -destination 'platform=macOS' \
 The test file reads `SHAP_E_BPE` and `SHAP_E_BUNDLE`, not the prefixed names.
 
 `README.md:99` records one local macOS run of this scheme: 40 tests, 0 failures, then the three tokenizer tests passed once the vocabulary file was present. That run is not the GitHub Actions log.
+
+`MLXRuntimeTensorTests` checks noncontiguous snapshots, exact Int64 Codable round trips, invalid decoded byte counts, and unsupported snapshot dtypes (`MLXRuntimeTensorTests.swift#MLXRuntimeTensorTests`). Transformer forward tests take context and latent metadata from their fixture artifacts rather than placeholder values (`Text300MTransformerTests.swift#Text300MTransformerTests`).
+
+## Isolating image sampling parity
+
+The CLI's `--image-parity` mode compares preprocessing, CLIP-grid embeddings, and Image300M predictions before an optional mesh run (`ImageParity.swift#ImageParityDump.run`). Pass `--image-parity-shared-grid` to use `python_image_grid.npy` for the sampling stage instead of recomputing the grid from CoreGraphics-preprocessed pixels. This isolates sampling and decoding from image-resampling differences. The default still exercises production preprocessing; the mesh report records `useReferenceGrid`.
+
+Both modes initialize sampling from `python_image_latent.npy`, transposed from NCT to token-major flattened storage and multiplied by `sigmaMax`. This is shared initial noise, not a promise to reproduce an app's MLX random draw from the same integer seed. Pass image guidance explicitly: the CLI's shared `--guidance` default is 15, while the library image overload defaults to 3.
+
+A real-image comparison is recorded in [the Gundam parity report](../validation/2026-12-13-gundam-image-parity.md). Component agreement alone does not establish complete sampling or mesh parity.

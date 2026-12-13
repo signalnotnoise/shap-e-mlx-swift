@@ -49,11 +49,14 @@ public enum Image300MTransformerError: Error, Equatable, LocalizedError {
 // Conforms as @unchecked Sendable because it stores MLXArray graph objects that are not Sendable; 
 // see the note below about not passing across concurrency domains without external synchronization.
 public final class Image300MTransformer: DiffusionTransformer, @unchecked Sendable {
-
+    public var nCtx: Int { configuration.nCtx }
+    public var dLatent: Int { configuration.dLatent }
     public struct Configuration: Equatable, Sendable {
         public let dModel: Int
         public let nLayers: Int
         public let nHeads: Int
+        public let nCtx: Int
+        public let dLatent: Int
         public let mlpHiddenDim: Int
         public let inputChannels: Int
         public let outputChannels: Int
@@ -70,6 +73,8 @@ public final class Image300MTransformer: DiffusionTransformer, @unchecked Sendab
             inputChannels: Int,
             outputChannels: Int,
             clipFeatureDim: Int,
+            nCtx: Int,
+            dLatent: Int,
             tokenCond: Bool = true,
             timeTokenCond: Bool = true,
             usePosEmb: Bool = true
@@ -84,6 +89,8 @@ public final class Image300MTransformer: DiffusionTransformer, @unchecked Sendab
             self.tokenCond = tokenCond
             self.timeTokenCond = timeTokenCond
             self.usePosEmb = usePosEmb
+            self.nCtx = nCtx
+            self.dLatent = dLatent
         }
     }
 
@@ -102,9 +109,7 @@ public final class Image300MTransformer: DiffusionTransformer, @unchecked Sendab
         let mlpProjectionBias: MLXArray
     }
 
-    public let artifact: Image300MArtifact
-    public var nCtx: Int { artifact.nCtx }
-    public var dLatent: Int { artifact.dLatent }
+
     public let configuration: Configuration
 
     private let inputProjectionWeight: MLXArray
@@ -160,33 +165,32 @@ public final class Image300MTransformer: DiffusionTransformer, @unchecked Sendab
             throw Image300MTransformerError.invalidConfiguration("inputChannels, outputChannels, clipFeatureDim, and mlpHiddenDim must all be > 0.")
         }
 
-        self.artifact = artifact
         self.configuration = configuration
 
-        self.inputProjectionWeight = try artifact.requireTensor(.inputProjectionWeight, expectedShape: [configuration.dModel, configuration.inputChannels], dataType: .float32).asMLX().asType(.float32)
-        self.inputProjectionBias = try artifact.requireTensor(.inputProjectionBias, expectedShape: [configuration.dModel], dataType: .float32).asMLX().asType(.float32)
-        self.clipEmbeddingLNWeight = try artifact.requireTensor(.clipEmbeddingLNWeight, expectedShape: [configuration.clipFeatureDim], dataType: .float32).asMLX().asType(.float32)
-        self.clipEmbeddingLNBias = try artifact.requireTensor(.clipEmbeddingLNBias, expectedShape: [configuration.clipFeatureDim], dataType: .float32).asMLX().asType(.float32)
-        self.clipEmbeddingWeight = try artifact.requireTensor(.clipEmbeddingLinearWeight, expectedShape: [configuration.dModel, configuration.clipFeatureDim], dataType: .float32).asMLX().asType(.float32)
-        self.clipEmbeddingBias = try artifact.requireTensor(.clipEmbeddingLinearBias, expectedShape: [configuration.dModel], dataType: .float32).asMLX().asType(.float32)
-        self.layerNormPreWeight = try artifact.requireTensor(.layerNormPreWeight, expectedShape: [configuration.dModel], dataType: .float32).asMLX().asType(.float32)
-        self.layerNormPreBias = try artifact.requireTensor(.layerNormPreBias, expectedShape: [configuration.dModel], dataType: .float32).asMLX().asType(.float32)
-        self.layerNormPostWeight = try artifact.requireTensor(.layerNormPostWeight, expectedShape: [configuration.dModel], dataType: .float32).asMLX().asType(.float32)
-        self.layerNormPostBias = try artifact.requireTensor(.layerNormPostBias, expectedShape: [configuration.dModel], dataType: .float32).asMLX().asType(.float32)
-        self.outputProjectionWeight = try artifact.requireTensor(.outputProjectionWeight, expectedShape: [configuration.outputChannels, configuration.dModel], dataType: .float32).asMLX().asType(.float32)
-        self.outputProjectionBias = try artifact.requireTensor(.outputProjectionBias, expectedShape: [configuration.outputChannels], dataType: .float32).asMLX().asType(.float32)
+        self.inputProjectionWeight = try artifact.requireTensor(.inputProjectionWeight, expectedShape: [configuration.dModel, configuration.inputChannels], dataType: .float32).asMLXLazy()
+        self.inputProjectionBias = try artifact.requireTensor(.inputProjectionBias, expectedShape: [configuration.dModel], dataType: .float32).asMLXLazy()
+        self.clipEmbeddingLNWeight = try artifact.requireTensor(.clipEmbeddingLNWeight, expectedShape: [configuration.clipFeatureDim], dataType: .float32).asMLXLazy()
+        self.clipEmbeddingLNBias = try artifact.requireTensor(.clipEmbeddingLNBias, expectedShape: [configuration.clipFeatureDim], dataType: .float32).asMLXLazy()
+        self.clipEmbeddingWeight = try artifact.requireTensor(.clipEmbeddingLinearWeight, expectedShape: [configuration.dModel, configuration.clipFeatureDim], dataType: .float32).asMLXLazy()
+        self.clipEmbeddingBias = try artifact.requireTensor(.clipEmbeddingLinearBias, expectedShape: [configuration.dModel], dataType: .float32).asMLXLazy()
+        self.layerNormPreWeight = try artifact.requireTensor(.layerNormPreWeight, expectedShape: [configuration.dModel], dataType: .float32).asMLXLazy()
+        self.layerNormPreBias = try artifact.requireTensor(.layerNormPreBias, expectedShape: [configuration.dModel], dataType: .float32).asMLXLazy()
+        self.layerNormPostWeight = try artifact.requireTensor(.layerNormPostWeight, expectedShape: [configuration.dModel], dataType: .float32).asMLXLazy()
+        self.layerNormPostBias = try artifact.requireTensor(.layerNormPostBias, expectedShape: [configuration.dModel], dataType: .float32).asMLXLazy()
+        self.outputProjectionWeight = try artifact.requireTensor(.outputProjectionWeight, expectedShape: [configuration.outputChannels, configuration.dModel], dataType: .float32).asMLXLazy()
+        self.outputProjectionBias = try artifact.requireTensor(.outputProjectionBias, expectedShape: [configuration.outputChannels], dataType: .float32).asMLXLazy()
 
         let posT = try artifact.requireTensor(.positionEmbedding, dataType: .float32)
         guard posT.shape.count == 2, posT.shape[1] == configuration.dModel else {
             throw Image300MTransformerError.invalidTensorShape(name: posT.name, expected: "[context, \(configuration.dModel)]", actual: posT.shape)
         }
         self.positionEmbeddingRows = posT.shape[0]
-        self.positionEmbedding = try posT.asMLX().asType(.float32)
+        self.positionEmbedding =  posT.asMLXLazy()
 
-        self.timeEmbeddingFCWeight = try artifact.requireTensor(.timeEmbeddingFCWeight, expectedShape: [configuration.mlpHiddenDim, configuration.dModel], dataType: .float32).asMLX().asType(.float32)
-        self.timeEmbeddingFCBias = try artifact.requireTensor(.timeEmbeddingFCBias, expectedShape: [configuration.mlpHiddenDim], dataType: .float32).asMLX().asType(.float32)
-        self.timeEmbeddingProjectionWeight = try artifact.requireTensor(.timeEmbeddingProjectionWeight, expectedShape: [configuration.dModel, configuration.mlpHiddenDim], dataType: .float32).asMLX().asType(.float32)
-        self.timeEmbeddingProjectionBias = try artifact.requireTensor(.timeEmbeddingProjectionBias, expectedShape: [configuration.dModel], dataType: .float32).asMLX().asType(.float32)
+        self.timeEmbeddingFCWeight = try artifact.requireTensor(.timeEmbeddingFCWeight, expectedShape: [configuration.mlpHiddenDim, configuration.dModel], dataType: .float32).asMLXLazy()
+        self.timeEmbeddingFCBias = try artifact.requireTensor(.timeEmbeddingFCBias, expectedShape: [configuration.mlpHiddenDim], dataType: .float32).asMLXLazy()
+        self.timeEmbeddingProjectionWeight = try artifact.requireTensor(.timeEmbeddingProjectionWeight, expectedShape: [configuration.dModel, configuration.mlpHiddenDim], dataType: .float32).asMLXLazy()
+        self.timeEmbeddingProjectionBias = try artifact.requireTensor(.timeEmbeddingProjectionBias, expectedShape: [configuration.dModel], dataType: .float32).asMLXLazy()
         self.layers = try Self.loadLayers(from: artifact, configuration: configuration)
     }
 
@@ -224,6 +228,8 @@ public final class Image300MTransformer: DiffusionTransformer, @unchecked Sendab
             inputChannels: inputW.shape[1],
             outputChannels: outputW.shape[0],
             clipFeatureDim: clipW.shape[1],
+            nCtx: artifact.nCtx,
+            dLatent: artifact.dLatent,
             tokenCond: tokenCond,
             timeTokenCond: timeTokenCond,
             usePosEmb: usePosEmb
@@ -236,9 +242,9 @@ public final class Image300MTransformer: DiffusionTransformer, @unchecked Sendab
         let batchSize = latent.shape[0]
         let sequenceLength = latent.shape[2]
         let hidden = try predictInternal(
-            x: try latent.asMLX().asType(.float32),
-            t: try timesteps.asMLX().asType(.float32),
-            embeddings: try clipEmbeddings.asMLX().asType(.float32)
+            x:  latent.asMLXLazy(),
+            t:  timesteps.asMLXLazy(),
+            embeddings:  clipEmbeddings.asMLXLazy()
         )
 
         guard hidden.shape == [batchSize, configuration.outputChannels, sequenceLength] else {
@@ -281,8 +287,8 @@ public final class Image300MTransformer: DiffusionTransformer, @unchecked Sendab
         guard inputChannels == configuration.inputChannels else {
             throw Image300MTransformerError.invalidTensorShape(name: latent.name, expected: "[batch, \(configuration.inputChannels), tokens]", actual: latent.shape)
         }
-        guard sequenceLength <= artifact.nCtx else {
-            throw Image300MTransformerError.sequenceLengthExceedsContext(sequenceLength: sequenceLength, contextLength: artifact.nCtx)
+        guard sequenceLength <= nCtx else {
+            throw Image300MTransformerError.sequenceLengthExceedsContext(sequenceLength: sequenceLength, contextLength: nCtx)
         }
         guard sequenceLength <= positionEmbeddingRows else {
             throw Image300MTransformerError.sequenceLengthExceedsContext(sequenceLength: sequenceLength, contextLength: positionEmbeddingRows)
@@ -311,8 +317,8 @@ public final class Image300MTransformer: DiffusionTransformer, @unchecked Sendab
         guard inputChannels == configuration.inputChannels else {
             throw Image300MTransformerError.invalidTensorShape(name: "x", expected: "[batch, \(configuration.inputChannels), tokens]", actual: x.shape)
         }
-        guard sequenceLength <= artifact.nCtx else {
-            throw Image300MTransformerError.sequenceLengthExceedsContext(sequenceLength: sequenceLength, contextLength: artifact.nCtx)
+        guard sequenceLength <= configuration.nCtx else {
+            throw Image300MTransformerError.sequenceLengthExceedsContext(sequenceLength: sequenceLength, contextLength: configuration.nCtx)
         }
         guard sequenceLength <= positionEmbeddingRows else {
             throw Image300MTransformerError.sequenceLengthExceedsContext(sequenceLength: sequenceLength, contextLength: positionEmbeddingRows)
@@ -481,20 +487,19 @@ public final class Image300MTransformer: DiffusionTransformer, @unchecked Sendab
         let h = configuration.mlpHiddenDim
         return try (0..<configuration.nLayers).map { i in
             TransformerLayer(
-                ln1Weight: try artifact.requireTensor(.resblock(i, .ln1Weight), expectedShape: [d], dataType: .float32).asMLX().asType(.float32),
-                ln1Bias: try artifact.requireTensor(.resblock(i, .ln1Bias), expectedShape: [d], dataType: .float32).asMLX().asType(.float32),
-                attentionQKVWeight: try artifact.requireTensor(.resblock(i, .attentionQKVWeight), expectedShape: [3 * d, d], dataType: .float32).asMLX().asType(.float32),
-                attentionQKVBias: try artifact.requireTensor(.resblock(i, .attentionQKVBias), expectedShape: [3 * d], dataType: .float32).asMLX().asType(.float32),
-                attentionOutputWeight: try artifact.requireTensor(.resblock(i, .attentionOutputWeight), expectedShape: [d, d], dataType: .float32).asMLX().asType(.float32),
-                attentionOutputBias: try artifact.requireTensor(.resblock(i, .attentionOutputBias), expectedShape: [d], dataType: .float32).asMLX().asType(.float32),
-                ln2Weight: try artifact.requireTensor(.resblock(i, .ln2Weight), expectedShape: [d], dataType: .float32).asMLX().asType(.float32),
-                ln2Bias: try artifact.requireTensor(.resblock(i, .ln2Bias), expectedShape: [d], dataType: .float32).asMLX().asType(.float32),
-                mlpFCWeight: try artifact.requireTensor(.resblock(i, .mlpFCWeight), expectedShape: [h, d], dataType: .float32).asMLX().asType(.float32),
-                mlpFCBias: try artifact.requireTensor(.resblock(i, .mlpFCBias), expectedShape: [h], dataType: .float32).asMLX().asType(.float32),
-                mlpProjectionWeight: try artifact.requireTensor(.resblock(i, .mlpOutputWeight), expectedShape: [d, h], dataType: .float32).asMLX().asType(.float32),
-                mlpProjectionBias: try artifact.requireTensor(.resblock(i, .mlpOutputBias), expectedShape: [d], dataType: .float32).asMLX().asType(.float32)
+                ln1Weight: try artifact.requireTensor(.resblock(i, .ln1Weight), expectedShape: [d], dataType: .float32).asMLXLazy(),
+                ln1Bias: try artifact.requireTensor(.resblock(i, .ln1Bias), expectedShape: [d], dataType: .float32).asMLXLazy(),
+                attentionQKVWeight: try artifact.requireTensor(.resblock(i, .attentionQKVWeight), expectedShape: [3 * d, d], dataType: .float32).asMLXLazy(),
+                attentionQKVBias: try artifact.requireTensor(.resblock(i, .attentionQKVBias), expectedShape: [3 * d], dataType: .float32).asMLXLazy(),
+                attentionOutputWeight: try artifact.requireTensor(.resblock(i, .attentionOutputWeight), expectedShape: [d, d], dataType: .float32).asMLXLazy(),
+                attentionOutputBias: try artifact.requireTensor(.resblock(i, .attentionOutputBias), expectedShape: [d], dataType: .float32).asMLXLazy(),
+                ln2Weight: try artifact.requireTensor(.resblock(i, .ln2Weight), expectedShape: [d], dataType: .float32).asMLXLazy(),
+                ln2Bias: try artifact.requireTensor(.resblock(i, .ln2Bias), expectedShape: [d], dataType: .float32).asMLXLazy(),
+                mlpFCWeight: try artifact.requireTensor(.resblock(i, .mlpFCWeight), expectedShape: [h, d], dataType: .float32).asMLXLazy(),
+                mlpFCBias: try artifact.requireTensor(.resblock(i, .mlpFCBias), expectedShape: [h], dataType: .float32).asMLXLazy(),
+                mlpProjectionWeight: try artifact.requireTensor(.resblock(i, .mlpOutputWeight), expectedShape: [d, h], dataType: .float32).asMLXLazy(),
+                mlpProjectionBias: try artifact.requireTensor(.resblock(i, .mlpOutputBias), expectedShape: [d], dataType: .float32).asMLXLazy()
             )
         }
     }
 }
-

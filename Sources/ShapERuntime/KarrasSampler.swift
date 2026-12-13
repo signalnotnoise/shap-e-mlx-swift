@@ -123,14 +123,14 @@ public final class GaussianToKarrasDenoiser {
         self.lastT = T - 1
 
         if let b = diffusion.channelBiases {
-            let arr = try b.asMLX().asType(.float32).flattened()
+            let arr =  b.asMLXLazy().flattened()
             self.channelBiases = arr.reshaped(1, arr.shape[0])
         } else {
             self.channelBiases = nil
         }
 
         if let s = diffusion.channelScales {
-            let arr = try s.asMLX().asType(.float32).flattened()
+            let arr =  s.asMLXLazy().flattened()
             self.channelScales = arr.reshaped(1, arr.shape[0])
         } else {
             self.channelScales = nil
@@ -426,7 +426,7 @@ public enum KarrasSampler {
             x = MLX.concatenated(rows, axis: 0)
         }
 
-        var embMLX = try embeddings.asMLX().asType(.float32)
+        var embMLX =  embeddings.asMLXLazy()
         guard embMLX.ndim >= 1, embMLX.shape[0] == B else {
             throw KarrasSamplerError.invalidTensorShape(
                 name: "embeddings",
@@ -439,7 +439,7 @@ public enum KarrasSampler {
         if useCFG {
             let uncondMLX: MLXArray
             if let uncondEmbeddings {
-                uncondMLX = try uncondEmbeddings.asMLX().asType(.float32)
+                uncondMLX =  uncondEmbeddings.asMLXLazy()
                 guard uncondMLX.shape == embMLX.shape else {
                     throw KarrasSamplerError.invalidTensorShape(
                         name: "uncondEmbeddings",

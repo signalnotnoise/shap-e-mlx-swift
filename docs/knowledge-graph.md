@@ -27,7 +27,7 @@ flowchart TD
   imageTx --> samp
 ```
 
-`dLatent` and `nCtx` are bundle metadata (`RuntimeArtifactBundle.swift:140-141`), not literals in the sampler.
+`dLatent` and `nCtx` are bundle metadata (`RuntimeArtifactBundle.swift:157-158`), not literals in the sampler.
 
 ## Where to find things
 
@@ -37,13 +37,20 @@ flowchart TD
 | Text encoder | `Sources/ShapERuntime/Models/embeddings/ClipTextEmbedder.swift#ClipTextEmbedder.embedText` |
 | Diffusion sampling | `Sources/ShapERuntime/KarrasSampler.swift:316`, `Sources/ShapERuntime/Text300MTransformer.swift#Text300MTransformer.predict` |
 | Latent decoding | `Sources/ShapERuntime/DecoderParamsProjector.swift#DecoderParamsProjector.project`, `Sources/ShapERuntime/STFMeshRenderer.swift#STFMeshRenderer.nerstfForward` |
-| Marching cubes, CPU and Metal | `Sources/ShapERuntime/MarchingCubes.swift#MarchingCubes.extract`, `Sources/ShapERuntime/MetalMarchingCubes.swift#MetalMarchingCubes.setup`, `Sources/ShapERuntime/MCTable.swift#MC_TABLE` |
+| Marching cubes, CPU and Metal share the same edge IDs | `Sources/ShapERuntime/MarchingCubes.swift#MarchingCubes.extract`, `Sources/ShapERuntime/MetalMarchingCubes.swift#MetalMarchingCubes.setup`, `Sources/ShapERuntime/MCTable.swift#MC_TABLE` |
 | Mesh export | `Sources/ShapERuntime/MeshExport.swift#MeshExport.writeOBJ`, `Sources/ShapERuntime/MeshTopology.swift:22-112` |
 | CLI and A/B mesh | `Sources/ShapECLI/main.swift#runMeshAB`, `Sources/ShapECLI/main.swift#resolveBPE` |
+| MLX-backed tensor loading | `Sources/ShapERuntime/MLXRuntimeTensor.swift#MLXRuntimeTensor`, `Sources/ShapERuntime/RuntimeArtifactBundle.swift#RuntimeArtifactBundle.loadFamilyMLXTensors` |
 | Weights fetch and verify | `scripts/fetch_weights.py:34-61`, `scripts/fetch_weights.py:180-218` |
 | Tests | `Tests/ShapERuntimeTests/RuntimeBundleFixture.swift:3-25`, `Tests/ShapERuntimeTests/ShapEMeshResultArrayTests.swift#ShapEMeshResultArrayTests`, `run_tests.sh:17-20` |
 | CI and manifest | `Package.swift:1-22`, `.github/workflows/ci.yml:36-48`, `Package.resolved:4-11` |
 
 More detail: [wiki/01-Architecture-and-Dataflow.md](wiki/01-Architecture-and-Dataflow.md), [wiki/02-Weights-and-Bundle.md](wiki/02-Weights-and-Bundle.md), [wiki/03-Build-CI-and-Testing.md](wiki/03-Build-CI-and-Testing.md), [wiki/04-Memory-and-Performance.md](wiki/04-Memory-and-Performance.md).
 
+The synchronous foreground guard in `STFMeshRenderer.swift#throwIfMetalNotPermitted` checks cancellation on the calling thread. On iOS and visionOS it reads UIKit application state on the main actor: `MainActor.assumeIsolated` when already on the main thread, or `DispatchQueue.main.sync` otherwise. Mesh extraction remains nonisolated.
+
+Text/image transformers retain MLX weights and scalar metadata instead of source artifacts. The CLIP text embedder and decoder projector also release their artifacts; the CLIP image embedder still retains its artifact. `asMLXLazy` avoids the Swift scalar-array intermediate but still copies bytes into MLX storage. See [tensor loading](wiki/02-Weights-and-Bundle.md#runtime-tensor-loading) and [weight ownership](wiki/04-Memory-and-Performance.md#weight-ownership-and-remaining-copies).
+
 On iOS, each image request evaluates the CLIP grid into independent CPU bytes, releases the vision encoder and clears unused MLX buffers before loading Image300M. Only the current request holds image diffusion weights. Other platforms cache both image models.
+
+The image-parity CLI can isolate downstream sampling with `--image-parity-shared-grid` (`ImageParity.swift#ImageParityDump.run`). See [the real-image validation report](validation/2026-12-13-gundam-image-parity.md).

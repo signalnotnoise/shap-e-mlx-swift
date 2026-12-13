@@ -44,7 +44,8 @@ public final class ClipTextEmbedder: @unchecked Sendable {
         let mlpHiddenDim: Int
     }
 
-    public let artifact: ClipTextArtifact
+
+
     public let tokenizer: ClipSimpleTokenizer?
 
     private let tokenEmbeddingWeight: MLXArray
@@ -53,60 +54,66 @@ public final class ClipTextEmbedder: @unchecked Sendable {
     private let layerNormFinalBias: MLXArray
     private let textProjection: MLXArray
     private let textProjectionDim: Int
+    public let contextLength: Int
+
+    private let transformerWidth: Int
+    private let transformerHeads: Int
     private let layers: [TransformerLayer]
 
     public init(artifact: ClipTextArtifact, tokenizer: ClipSimpleTokenizer? = nil) throws {
-        let width = artifact.transformerWidth
-        guard width % artifact.transformerHeads == 0 else {
+        transformerWidth = artifact.transformerWidth
+        transformerHeads = artifact.transformerHeads
+        contextLength = artifact.contextLength
+
+        guard transformerWidth % transformerHeads == 0 else {
             throw ClipTextEmbedderError.transformerWidthNotDivisible(
-                width: width,
-                heads: artifact.transformerHeads
+                width: transformerWidth,
+                heads: transformerHeads
             )
         }
 
-        self.artifact = artifact
         self.tokenizer = tokenizer
 
         let tokenEmbeddingTensor = try artifact.requireTensor(.tokenEmbeddingWeight, dataType: .float32)
-        guard tokenEmbeddingTensor.shape.count == 2, tokenEmbeddingTensor.shape[1] == width else {
+        guard tokenEmbeddingTensor.shape.count == 2, tokenEmbeddingTensor.shape[1] == transformerWidth else {
             throw ClipTextEmbedderError.invalidTensorShape(
                 name: tokenEmbeddingTensor.name,
-                expected: "[vocab, \(width)]",
+                expected: "[vocab, \(transformerWidth)]",
                 actual: tokenEmbeddingTensor.shape
             )
         }
-        self.tokenEmbeddingWeight = try tokenEmbeddingTensor.asMLX()
+        self.tokenEmbeddingWeight =  tokenEmbeddingTensor.asMLXLazy()
 
         let positionalEmbeddingTensor = try artifact.requireTensor(
             .positionalEmbedding,
-            expectedShape: [artifact.contextLength, width],
+            expectedShape: [artifact.contextLength, transformerWidth],
             dataType: .float32
         )
-        self.positionalEmbedding = try positionalEmbeddingTensor.asMLX()
+        self.positionalEmbedding =  positionalEmbeddingTensor.asMLXLazy()
 
         self.layerNormFinalWeight = try artifact.requireTensor(
             .layerNormFinalWeight,
-            expectedShape: [width],
+            expectedShape: [transformerWidth],
             dataType: .float32
-        ).asMLX()
+        ).asMLXLazy()
         self.layerNormFinalBias = try artifact.requireTensor(
             .layerNormFinalBias,
-            expectedShape: [width],
+            expectedShape: [transformerWidth],
             dataType: .float32
-        ).asMLX()
+        ).asMLXLazy()
 
         let textProjectionTensor = try artifact.requireTensor(.textProjection, dataType: .float32)
-        guard textProjectionTensor.shape.count == 2, textProjectionTensor.shape[0] == width else {
+        guard textProjectionTensor.shape.count == 2, textProjectionTensor.shape[0] == transformerWidth else {
             throw ClipTextEmbedderError.invalidTensorShape(
                 name: textProjectionTensor.name,
-                expected: "[\(width), output_dim]",
+                expected: "[\(transformerWidth), output_dim]",
                 actual: textProjectionTensor.shape
             )
         }
-        self.textProjection = try textProjectionTensor.asMLX()
+        self.textProjection =  textProjectionTensor.asMLXLazy()
         self.textProjectionDim = textProjectionTensor.shape[1]
 
-        self.layers = try Self.loadLayers(from: artifact, width: width)
+        self.layers = try Self.loadLayers(from: artifact, width: transformerWidth)
     }
 
     public convenience init(artifact: ClipTextArtifact, vocabularyURL: URL) throws {
@@ -117,7 +124,7 @@ public final class ClipTextEmbedder: @unchecked Sendable {
         guard let tokenizer else {
             throw ClipTextEmbedderError.tokenizerUnavailable
         }
-        let tokenRows = try tokenizer.tokenize(prompts, contextLength: artifact.contextLength)
+        let tokenRows = try tokenizer.tokenize(prompts, contextLength: contextLength)
         return try embedTokenIDs(tokenRows, endOfTextToken: Int32(tokenizer.endOfTextToken))
     }
 
@@ -132,10 +139,10 @@ public final class ClipTextEmbedder: @unchecked Sendable {
 
         let batchSize = tokenRows.count
         let sequenceLength = tokenRows[0].count
-        guard sequenceLength <= artifact.contextLength else {
+        guard sequenceLength <= contextLength else {
             throw ClipTextEmbedderError.sequenceLengthExceedsContextLength(
                 sequenceLength: sequenceLength,
-                contextLength: artifact.contextLength
+                contextLength: contextLength
             )
         }
 
@@ -146,7 +153,7 @@ public final class ClipTextEmbedder: @unchecked Sendable {
             )
         }
 
-        let width = artifact.transformerWidth
+        let width = transformerWidth
         let vocabularySize = tokenEmbeddingWeight.shape[0]
 
         // Validate token IDs
@@ -170,7 +177,7 @@ public final class ClipTextEmbedder: @unchecked Sendable {
         // 2. Add position embeddings
         hidden = hidden + positionalEmbedding[0..<sequenceLength].expandedDimensions(axes: [0])
         
-        let heads = artifact.transformerHeads
+        let heads = transformerHeads
         let headDim = width / heads
         let scale = Float(1.0 / sqrt(Double(headDim)))
         
@@ -270,18 +277,18 @@ public final class ClipTextEmbedder: @unchecked Sendable {
             }
 
             return TransformerLayer(
-                ln1Weight: try artifact.requireTensor(prefix(.ln1Weight), expectedShape: [width], dataType: .float32).asMLX(),
-                ln1Bias: try artifact.requireTensor(prefix(.ln1Bias), expectedShape: [width], dataType: .float32).asMLX(),
-                attentionInProjectionWeight: try artifact.requireTensor(prefix(.attentionInProjectionWeight), expectedShape: [3 * width, width], dataType: .float32).asMLX(),
-                attentionInProjectionBias: try artifact.requireTensor(prefix(.attentionInProjectionBias), expectedShape: [3 * width], dataType: .float32).asMLX(),
-                attentionOutputWeight: try artifact.requireTensor(prefix(.attentionOutputWeight), expectedShape: [width, width], dataType: .float32).asMLX(),
-                attentionOutputBias: try artifact.requireTensor(prefix(.attentionOutputBias), expectedShape: [width], dataType: .float32).asMLX(),
-                ln2Weight: try artifact.requireTensor(prefix(.ln2Weight), expectedShape: [width], dataType: .float32).asMLX(),
-                ln2Bias: try artifact.requireTensor(prefix(.ln2Bias), expectedShape: [width], dataType: .float32).asMLX(),
-                mlpFCWeight: try artifact.requireTensor(prefix(.mlpFCWeight), dataType: .float32).asMLX(),
-                mlpFCBias: try artifact.requireTensor(prefix(.mlpFCBias), dataType: .float32).asMLX(),
-                mlpProjectionWeight: try artifact.requireTensor(prefix(.mlpProjectionWeight), dataType: .float32).asMLX(),
-                mlpProjectionBias: try artifact.requireTensor(prefix(.mlpProjectionBias), expectedShape: [width], dataType: .float32).asMLX(),
+                ln1Weight: try artifact.requireTensor(prefix(.ln1Weight), expectedShape: [width], dataType: .float32).asMLXLazy(),
+                ln1Bias: try artifact.requireTensor(prefix(.ln1Bias), expectedShape: [width], dataType: .float32).asMLXLazy(),
+                attentionInProjectionWeight: try artifact.requireTensor(prefix(.attentionInProjectionWeight), expectedShape: [3 * width, width], dataType: .float32).asMLXLazy(),
+                attentionInProjectionBias: try artifact.requireTensor(prefix(.attentionInProjectionBias), expectedShape: [3 * width], dataType: .float32).asMLXLazy(),
+                attentionOutputWeight: try artifact.requireTensor(prefix(.attentionOutputWeight), expectedShape: [width, width], dataType: .float32).asMLXLazy(),
+                attentionOutputBias: try artifact.requireTensor(prefix(.attentionOutputBias), expectedShape: [width], dataType: .float32).asMLXLazy(),
+                ln2Weight: try artifact.requireTensor(prefix(.ln2Weight), expectedShape: [width], dataType: .float32).asMLXLazy(),
+                ln2Bias: try artifact.requireTensor(prefix(.ln2Bias), expectedShape: [width], dataType: .float32).asMLXLazy(),
+                mlpFCWeight: try artifact.requireTensor(prefix(.mlpFCWeight), dataType: .float32).asMLXLazy(),
+                mlpFCBias: try artifact.requireTensor(prefix(.mlpFCBias), dataType: .float32).asMLXLazy(),
+                mlpProjectionWeight: try artifact.requireTensor(prefix(.mlpProjectionWeight), dataType: .float32).asMLXLazy(),
+                mlpProjectionBias: try artifact.requireTensor(prefix(.mlpProjectionBias), expectedShape: [width], dataType: .float32).asMLXLazy(),
                 mlpHiddenDim: try artifact.requireTensor(prefix(.mlpFCWeight), dataType: .float32).shape[0]
             )
         }

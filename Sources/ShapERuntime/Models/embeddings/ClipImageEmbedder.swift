@@ -61,7 +61,7 @@ public final class ClipImageEmbedder: @unchecked Sendable {
             guard let t = artifact.state[name] else {
                 throw ClipImageEmbedderError.missingTensor(name: name)
             }
-            return try t.asMLX().asType(.float32)
+            return  t.asMLXLazy()
         }
 
         self.classEmbedding = try requireMLX("class_embedding")

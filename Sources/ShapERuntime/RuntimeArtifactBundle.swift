@@ -114,7 +114,24 @@ public struct RuntimeArtifactBundle: Sendable {
         }
         return tensors
     }
+    public func loadFamilyMLXTensors(
+        _ family: String
+    ) throws -> [String: MLXRuntimeTensor] {
+        let manifest = try requireFamily(family)
 
+        var tensors: [String: MLXRuntimeTensor] = [:]
+        tensors.reserveCapacity(manifest.tensors.count)
+
+        for (name, entry) in manifest.tensors {
+            tensors[name] = try TensorBlobLoader.loadTensor(
+                from: bundleURL,
+                entry: entry,
+                family: family
+            ).toMLXRuntimeTensor()
+        }
+
+        return tensors
+    }
     public func loadClipTextArtifact() throws -> ClipTextArtifact {
         let family = try requireFamily("clip_text")
         let tensors = try loadFamilyTensors("clip_text")

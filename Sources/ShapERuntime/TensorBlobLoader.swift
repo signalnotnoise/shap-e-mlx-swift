@@ -126,6 +126,10 @@ public extension RuntimeTensor {
             data: zeroData
         )
     }
+
+    func toMLXRuntimeTensor() -> MLXRuntimeTensor {
+        MLXRuntimeTensor(name: name, array: asMLXLazy())
+    }
 }
 public enum TensorBlobLoader {
     public static func loadTensor(from bundleURL: URL, entry: TensorEntry, family: String) throws -> RuntimeTensor {
@@ -153,4 +157,10 @@ public enum TensorBlobLoader {
             data: data
         )
     }
+
+    public static func loadMlxTensor(from bundleURL: URL, entry: TensorEntry, family: String) throws -> MLXRuntimeTensor {
+        let tensor = try loadTensor(from: bundleURL, entry: entry, family: family)
+        return tensor.toMLXRuntimeTensor()
+    }
+
 }

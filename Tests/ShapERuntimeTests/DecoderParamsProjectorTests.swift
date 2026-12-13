@@ -108,8 +108,8 @@ final class DecoderParamsProjectorTests: XCTestCase {
                                     values: [Float](repeating: 0.3, count: latentCtx * dLatentPerCtx))
 
         let projector = try DecoderParamsProjector(artifact: artifact)
-        let out = try projector.project(latent: try latent.asMLX())
-        let values = try out["p"]!.asArray(Float.self)
+        let out = try projector.project(latent: latent.asMLXLazy())
+        let values = out["p"]!.asArray(Float.self)
 
         // All outputs should be 0.5 (bias only, weight projection = 0, LN of zero = 0)
         for v in values {

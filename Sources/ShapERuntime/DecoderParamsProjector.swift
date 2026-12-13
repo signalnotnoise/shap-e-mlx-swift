@@ -66,12 +66,14 @@ public struct DecoderParamsProjector {
         let depth: Int
     }
 
-    public let artifact: DecoderParamsArtifact
+
     private let flatParamShapes: [FlatParamShape]
     private let projectionWeights: [String: ProjectionWeights]
-
+    private let lnEps: Float
+    public let latentCtx: Int
+    public let latentWarpName: String
+    public let latentWarpCoeff1: Double
     public init(artifact: DecoderParamsArtifact) throws {
-        self.artifact = artifact
 
         guard artifact.latentCtx > 0 else {
             throw DecoderParamsProjectorError.invalidScalar(
@@ -81,7 +83,10 @@ public struct DecoderParamsProjector {
             )
         }
 
-        let lnEps = Float(artifact.lnEps)
+        lnEps = Float(artifact.lnEps)
+        latentCtx = artifact.latentCtx
+        latentWarpName = artifact.latentWarpName
+        latentWarpCoeff1 = artifact.latentWarpCoeff1
         guard lnEps.isFinite, lnEps > 0 else {
             throw DecoderParamsProjectorError.invalidScalar(
                 name: "ln_eps",
@@ -121,10 +126,10 @@ public struct DecoderParamsProjector {
                 throw DecoderParamsProjectorError.missingProjection(name: param.name)
             }
 
-            let w = try proj.weightVCD.asMLX().asType(.float32)
-            let b = try proj.biasVC.asMLX().asType(.float32)
-            let lnW = try proj.lnWeightC.asMLX().asType(.float32)
-            let lnB = try proj.lnBiasC.asMLX().asType(.float32)
+            let w =  proj.weightVCD.asMLXLazy()
+            let b =  proj.biasVC.asMLXLazy()
+            let lnW =  proj.lnWeightC.asMLXLazy()
+            let lnB =  proj.lnBiasC.asMLXLazy()
 
             try Self.validateProjectionShapes(
                 name: param.name,
@@ -192,21 +197,21 @@ public struct DecoderParamsProjector {
             )
         }
 
-        guard dLatent % artifact.latentCtx == 0 else {
+        guard dLatent % latentCtx == 0 else {
             throw DecoderParamsProjectorError.latentContextMismatch(
                 flattenedWidth: dLatent,
-                latentCtx: artifact.latentCtx
+                latentCtx: latentCtx
             )
         }
 
-        let depth = dLatent / artifact.latentCtx
+        let depth = dLatent / latentCtx
 
-        let unwarped = try unwarp(latent.asType(.float32), artifact: artifact)
-            .reshaped(batchSize, artifact.latentCtx, depth)
+        let unwarped = try unwarp(latent.asType(.float32))
+            .reshaped(batchSize, latentCtx, depth)
 
         var outputs: [String: MLXArray] = [:]
         var startVector = 0
-        let lnEps = Float(artifact.lnEps)
+
 
         for param in flatParamShapes {
             guard let proj = projectionWeights[param.name] else {
@@ -248,13 +253,13 @@ public struct DecoderParamsProjector {
         return outputs
     }
 
-    private func unwarp(_ x: MLXArray, artifact: DecoderParamsArtifact) throws -> MLXArray {
-        switch artifact.latentWarpName {
+    private func unwarp(_ x: MLXArray) throws -> MLXArray {
+        switch latentWarpName {
         case "", "identity", "none":
             return x.asType(.float32)
 
         case "tan2":
-            let coeff1Double = Double(artifact.latentWarpCoeff1)
+            let coeff1Double = Double(latentWarpCoeff1)
             guard coeff1Double.isFinite, coeff1Double != 0 else {
                 throw DecoderParamsProjectorError.invalidScalar(
                     name: "latent_warp_coeff1",
@@ -282,7 +287,7 @@ public struct DecoderParamsProjector {
             return MLX.atan(MLX.atan(xc) / coeff1).asType(.float32)
 
         default:
-            throw DecoderParamsProjectorError.unsupportedLatentWarp(artifact.latentWarpName)
+            throw DecoderParamsProjectorError.unsupportedLatentWarp(latentWarpName)
         }
     }
 

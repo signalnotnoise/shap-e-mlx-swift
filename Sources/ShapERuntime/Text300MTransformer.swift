@@ -43,8 +43,8 @@ public extension RuntimeTensor {
         }
     }
 
-    /// Lazy cast of RuntimeTensor to MLXArray without copying data.
-    /// Note: if the tensor data is moved to another device, the MLXArray will be invalid.
+    /// Copies tensor bytes directly into MLX-owned storage without a Swift scalar-array intermediate.
+    /// The historical name does not imply zero-copy or deferred loading.
     func asMLXLazy() -> MLXArray {
         switch dataType {
         case .float32:
@@ -105,7 +105,8 @@ public final class Text300MTransformer: DiffusionTransformer, @unchecked Sendabl
         public let tokenCond: Bool
         public let timeTokenCond: Bool
         public let usePosEmb: Bool
-
+        public let nCtx: Int
+        public let dLatent: Int
         public init(
             dModel: Int,
             nLayers: Int,
@@ -114,6 +115,8 @@ public final class Text300MTransformer: DiffusionTransformer, @unchecked Sendabl
             inputChannels: Int,
             outputChannels: Int,
             clipFeatureDim: Int,
+            nCtx: Int,
+            dLatent: Int,
             tokenCond: Bool = true,
             timeTokenCond: Bool = true,
             usePosEmb: Bool = true
@@ -128,6 +131,8 @@ public final class Text300MTransformer: DiffusionTransformer, @unchecked Sendabl
             self.tokenCond = tokenCond
             self.timeTokenCond = timeTokenCond
             self.usePosEmb = usePosEmb
+            self.nCtx = nCtx
+            self.dLatent = dLatent
         }
     }
 
@@ -150,8 +155,8 @@ public final class Text300MTransformer: DiffusionTransformer, @unchecked Sendabl
 
     // MARK: Public properties
 
-    public let artifact: Text300MArtifact
-    public var nCtx: Int { artifact.nCtx }
+    public var nCtx: Int { configuration.nCtx }
+    public var dLatent: Int { configuration.dLatent }
     public let configuration: Configuration
 
     // MARK: Top-level weights (MLXArray)
@@ -206,7 +211,6 @@ public final class Text300MTransformer: DiffusionTransformer, @unchecked Sendabl
             )
         }
 
-        self.artifact = artifact
         self.configuration = configuration
 
         // --- Top-level projections ---
@@ -214,56 +218,56 @@ public final class Text300MTransformer: DiffusionTransformer, @unchecked Sendabl
             .inputProjectionWeight,
             expectedShape: [configuration.dModel, configuration.inputChannels],
             dataType: .float32
-        ).asMLX()
+        ).asMLXLazy()
         self.inputProjectionBias = try artifact.requireTensor(
             .inputProjectionBias,
             expectedShape: [configuration.dModel],
             dataType: .float32
-        ).asMLX()
+        ).asMLXLazy()
 
         self.clipEmbeddingWeight = try artifact.requireTensor(
             .clipEmbeddingWeight,
             expectedShape: [configuration.dModel, configuration.clipFeatureDim],
             dataType: .float32
-        ).asMLX()
+            ).asMLXLazy()
         self.clipEmbeddingBias = try artifact.requireTensor(
             .clipEmbeddingBias,
             expectedShape: [configuration.dModel],
             dataType: .float32
-        ).asMLX()
+        ).asMLXLazy()
 
         self.layerNormPreWeight = try artifact.requireTensor(
             .layerNormPreWeight,
             expectedShape: [configuration.dModel],
             dataType: .float32
-        ).asMLX()
+        ).asMLXLazy()
         self.layerNormPreBias = try artifact.requireTensor(
             .layerNormPreBias,
             expectedShape: [configuration.dModel],
             dataType: .float32
-        ).asMLX()
+        ).asMLXLazy()
 
         self.layerNormPostWeight = try artifact.requireTensor(
             .layerNormPostWeight,
             expectedShape: [configuration.dModel],
             dataType: .float32
-        ).asMLX()
+        ).asMLXLazy()
         self.layerNormPostBias = try artifact.requireTensor(
             .layerNormPostBias,
             expectedShape: [configuration.dModel],
             dataType: .float32
-        ).asMLX()
+        ).asMLXLazy()
 
         self.outputProjectionWeight = try artifact.requireTensor(
             .outputProjectionWeight,
             expectedShape: [configuration.outputChannels, configuration.dModel],
             dataType: .float32
-        ).asMLX()
+        ).asMLXLazy()
         self.outputProjectionBias = try artifact.requireTensor(
             .outputProjectionBias,
             expectedShape: [configuration.outputChannels],
             dataType: .float32
-        ).asMLX()
+        ).asMLXLazy()
 
         // --- Position embedding ---
         let posT = try artifact.requireTensor(.positionEmbedding, dataType: .float32)
@@ -275,29 +279,29 @@ public final class Text300MTransformer: DiffusionTransformer, @unchecked Sendabl
             )
         }
         self.positionEmbeddingRows = posT.shape[0]
-        self.positionEmbedding = try posT.asMLX()
+        self.positionEmbedding =  posT.asMLXLazy()
 
         // --- Time embedding MLP ---
         self.timeEmbeddingFCWeight = try artifact.requireTensor(
             .timeEmbeddingFCWeight,
             expectedShape: [configuration.mlpHiddenDim, configuration.dModel],
             dataType: .float32
-        ).asMLX()
+        ).asMLXLazy()
         self.timeEmbeddingFCBias = try artifact.requireTensor(
             .timeEmbeddingFCBias,
             expectedShape: [configuration.mlpHiddenDim],
             dataType: .float32
-        ).asMLX()
+        ).asMLXLazy()
         self.timeEmbeddingProjectionWeight = try artifact.requireTensor(
             .timeEmbeddingProjectionWeight,
             expectedShape: [configuration.dModel, configuration.mlpHiddenDim],
             dataType: .float32
-        ).asMLX()
+        ).asMLXLazy()
         self.timeEmbeddingProjectionBias = try artifact.requireTensor(
             .timeEmbeddingProjectionBias,
             expectedShape: [configuration.dModel],
             dataType: .float32
-        ).asMLX()
+        ).asMLXLazy()
 
         // --- Per-layer weights ---
         self.layers = try Self.loadLayers(from: artifact, configuration: configuration)
@@ -345,6 +349,8 @@ public final class Text300MTransformer: DiffusionTransformer, @unchecked Sendabl
             inputChannels: inputW.shape[1],
             outputChannels: outputW.shape[0],
             clipFeatureDim: clipW.shape[1],
+            nCtx: artifact.nCtx,
+            dLatent: artifact.dLatent,
             tokenCond: tokenCond,
             timeTokenCond: timeTokenCond,
             usePosEmb: usePosEmb
@@ -382,9 +388,9 @@ public final class Text300MTransformer: DiffusionTransformer, @unchecked Sendabl
                 actual: latent.shape
             )
         }
-        guard sequenceLength <= artifact.nCtx else {
+        guard sequenceLength <= configuration.nCtx else {
             throw Text300MTransformerError.sequenceLengthExceedsContext(
-                sequenceLength: sequenceLength, contextLength: artifact.nCtx
+                sequenceLength: sequenceLength, contextLength: configuration.nCtx
             )
         }
         guard sequenceLength <= positionEmbeddingRows else {
@@ -406,9 +412,9 @@ public final class Text300MTransformer: DiffusionTransformer, @unchecked Sendabl
         }
 
         // --- Execute internally staying in MLXArray space ---
-        let xMLX = try latent.asMLX().asType(.float32)
-        let tMLX = try timesteps.asMLX().asType(.float32)
-        let cMLX = try clipEmbeddings.asMLX().asType(.float32)
+        let xMLX =  latent.asMLXLazy()
+        let tMLX =  timesteps.asMLXLazy()
+        let cMLX =  clipEmbeddings.asMLXLazy()
 
         let hidden = try predictInternal(x: xMLX, t: tMLX, embeddings: cMLX)
 
@@ -612,40 +618,40 @@ public final class Text300MTransformer: DiffusionTransformer, @unchecked Sendabl
             TransformerLayer(
                 ln1Weight: try artifact.requireTensor(
                     .resblock(i, .ln1Weight), expectedShape: [d], dataType: .float32
-                ).asMLX(),
+                ).asMLXLazy(),
                 ln1Bias: try artifact.requireTensor(
                     .resblock(i, .ln1Bias), expectedShape: [d], dataType: .float32
-                ).asMLX(),
+                ).asMLXLazy(),
                 attentionQKVWeight: try artifact.requireTensor(
                     .resblock(i, .attentionQKVWeight), expectedShape: [3 * d, d], dataType: .float32
-                ).asMLX(),
+                ).asMLXLazy(),
                 attentionQKVBias: try artifact.requireTensor(
                     .resblock(i, .attentionQKVBias), expectedShape: [3 * d], dataType: .float32
-                ).asMLX(),
+                ).asMLXLazy(),
                 attentionOutputWeight: try artifact.requireTensor(
                     .resblock(i, .attentionOutputWeight), expectedShape: [d, d], dataType: .float32
-                ).asMLX(),
+                ).asMLXLazy(),
                 attentionOutputBias: try artifact.requireTensor(
                     .resblock(i, .attentionOutputBias), expectedShape: [d], dataType: .float32
-                ).asMLX(),
+                ).asMLXLazy(),
                 ln2Weight: try artifact.requireTensor(
                     .resblock(i, .ln2Weight), expectedShape: [d], dataType: .float32
-                ).asMLX(),
+                ).asMLXLazy(),
                 ln2Bias: try artifact.requireTensor(
                     .resblock(i, .ln2Bias), expectedShape: [d], dataType: .float32
-                ).asMLX(),
+                ).asMLXLazy(),
                 mlpFCWeight: try artifact.requireTensor(
                     .resblock(i, .mlpFCWeight), expectedShape: [h, d], dataType: .float32
-                ).asMLX(),
+                ).asMLXLazy(),
                 mlpFCBias: try artifact.requireTensor(
                     .resblock(i, .mlpFCBias), expectedShape: [h], dataType: .float32
-                ).asMLX(),
+                ).asMLXLazy(),
                 mlpProjectionWeight: try artifact.requireTensor(
                     .resblock(i, .mlpOutputWeight), expectedShape: [d, h], dataType: .float32
-                ).asMLX(),
+                ).asMLXLazy(),
                 mlpProjectionBias: try artifact.requireTensor(
                     .resblock(i, .mlpOutputBias), expectedShape: [d], dataType: .float32
-                ).asMLX()
+                ).asMLXLazy()
             )
         }
     }

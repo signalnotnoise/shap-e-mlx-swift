@@ -50,3 +50,7 @@ The CLIP text embedder and decoder projector retain only inference metadata and 
 Mesh extraction still converts MLX values through Swift arrays into `RuntimeTensor` bytes (`STFMeshRenderer.swift#STFMeshRenderer.extractMeshes`). The new `MLXRuntimeTensor` loader does not change that path. No weight-memory reduction was measured. Real-weight image component and sampling comparisons are recorded in [the Gundam validation report](../validation/2026-12-13-gundam-image-parity.md).
 
 On iOS, each image request evaluates the CLIP grid into independent CPU bytes, releases the vision encoder and clears unused MLX buffers before loading Image300M. Only the current request holds image diffusion weights. Other platforms cache both image models.
+
+## Final text geometry preparation
+
+In v0.2.1, final text generation wraps the renderer's materialized mesh bytes without calling `mlxVertices()` or `mlxFaces()` solely to discard the resulting arrays. These accessors construct new MLX arrays; they do not cache arrays in the returned mesh. The `resolving` progress phase remains for client compatibility. Image generation and partial previews retain their existing geometry evaluation.

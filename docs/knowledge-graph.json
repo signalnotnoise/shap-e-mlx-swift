@@ -3,13 +3,13 @@
     "repo": "signalnotnoise/shap-e-mlx-swift",
     "branch": "main",
     "verified_commit": "7ed124d1a9b408a84d3b96f0df66c53dd48b3de6",
-    "verified_commit_note": "verified_commit is 7ed124d, which expanded ShapEMeshResult accessors and shifted later ShapERuntime.swift line ranges. This docs commit is a follow-up that retargets those anchors. The checker does not use git history. It does not require verified_commit to equal HEAD or to be an ancestor of HEAD. Every cited line is checked against the working tree, including a source token named after the citation when the sentence has one. This working-tree documentation update retargets moved citations and records MLXRuntimeTensor loading and transformer artifact release; verified_commit remains the original measured source commit, not a claim that these changes exist at that SHA. Further working-tree updates document CLIP text/decoder artifact release and MLXRuntimeTensor regression tests; the original verified_commit is unchanged. The v0.2.0 release documentation updates installation and migration guidance without changing the historical measured source commit. The color-copy update records current generation behavior and adjusts the image overload anchors.",
+    "verified_commit_note": "verified_commit is 7ed124d, which expanded ShapEMeshResult accessors and shifted later ShapERuntime.swift line ranges. This docs commit is a follow-up that retargets those anchors. The checker does not use git history. It does not require verified_commit to equal HEAD or to be an ancestor of HEAD. Every cited line is checked against the working tree, including a source token named after the citation when the sentence has one. This working-tree documentation update retargets moved citations and records MLXRuntimeTensor loading and transformer artifact release; verified_commit remains the original measured source commit, not a claim that these changes exist at that SHA. Further working-tree updates document CLIP text/decoder artifact release and MLXRuntimeTensor regression tests; the original verified_commit is unchanged. The v0.2.0 release documentation updates installation and migration guidance without changing the historical measured source commit. The color-copy update records current generation behavior and adjusts the image overload anchors. The v0.2.1 update documents removal of discarded final text geometry conversions and retargets moved anchors; verified_commit remains the historical measured source commit.",
     "generated_at": "2026-11-27T18:20:00Z",
     "swift_tools_version": "6.2",
     "mlx_swift_constraint": "\"0.31.3\"..<\"0.31.5\"; Package.resolved pins 0.31.3 (revision 61b9e011e09a62b489f6bd647958f1555bdf2896). Capped below 0.31.5 because 0.31.5+ requires swift-tools-version 6.3.",
     "image_weight_lifetime": "On iOS, each image request evaluates the CLIP grid into independent CPU bytes, releases the vision encoder and clears unused MLX buffers before loading Image300M. Only the current request holds image diffusion weights. Other platforms cache both image models.",
     "content_hash_note": "content_hashes are SHA-256 of markdown line-range citations, joined by newlines with a trailing newline. Swift symbol citations and knowledge-graph symbol nodes are not hashed.",
-    "package_release": "v0.2.0"
+    "package_release": "v0.2.1"
   },
   "location_index": {
     "tokenizer": [
@@ -1970,7 +1970,7 @@
       "target": "ShapERuntime",
       "file_path": "Sources/ShapERuntime/ShapERuntime.swift",
       "line_start": 86,
-      "line_end": 577,
+      "line_end": 573,
       "symbol": "ShapERuntime",
       "summary": "End-to-end text and image mesh runtime. Loads the bundle, CLIP text, Text300M, the Karras denoiser, the decoder projector, and the STF renderer. Image weights load on the first image call."
     },
@@ -2035,8 +2035,8 @@
       "kind": "enum",
       "target": "ShapERuntime",
       "file_path": "Sources/ShapERuntime/ShapERuntime.swift",
-      "line_start": 579,
-      "line_end": 588,
+      "line_start": 575,
+      "line_end": 584,
       "symbol": "MeshAssemblyError",
       "summary": "Swift enum MeshAssemblyError."
     },
@@ -2634,8 +2634,8 @@
     "ShapERuntime.swift:118": "f31859d830b044b54443b39ac9b47cdfaa76ac6666b8309037507a1c184cbb62",
     "ShapERuntime.swift:243": "0f8e71085153b1cd3cc157d28a04524ccf55da235f8f4f42c2feef467c86193a",
     "ShapERuntime.swift:262-275": "dde03510b0afa27665d4c81dfa0785750727826e0c57f1ead2786f70f04b9e2c",
-    "ShapERuntime.swift:410-423": "00b685dd6a97b5aac72dd5bd9d9ec72d71f5a143fe9a56abccf9e29ec83871da",
-    "ShapERuntime.swift:445-457": "0b0235dba17346282de5b158881865a86d949286ac39e8887e40e4e5166ee87a",
+    "ShapERuntime.swift:406-419": "00b685dd6a97b5aac72dd5bd9d9ec72d71f5a143fe9a56abccf9e29ec83871da",
+    "ShapERuntime.swift:441-453": "0b0235dba17346282de5b158881865a86d949286ac39e8887e40e4e5166ee87a",
     "ImageProcessor.swift:21-26": "e6821056c4d8acab9fd32c81d7dc0d348a00d84c016ef4d0a54193ecb8eda4ca",
     "ClipTextEmbedder.swift:254-256": "37ac5c98bf642b4d80b7fc9163ac5a417b37850d9c90e6864afc0d5e745d571e",
     "ClipTextEmbedder.swift:114": "75acb8ab757d8e557ddec950936c880bb18f0f99fef6618fa5415b7f640be477",
@@ -2702,8 +2702,8 @@
     "KarrasSampler.swift:72": "1cfc64eca4114e6529d74e39e6e355d4cb0d20661b0b6aed94ba3355a047db0c",
     "STFMeshRenderer.swift:242-270": "eea6983cb004de29b21885a7bafd0645d78a9536abbaa22c0976d7ece1f16839",
     "ShapERuntime.swift:223-244": "12ccf5da2f4fe66c22c68aabd2730c76b79a7a8b5ef6af867073617fd82fa80d",
-    "ShapERuntime.swift:424": "bcaacb2e0807ec075facda8e4623f1878d52edb2bea0163fe444592ef3c2d26a",
-    "ShapERuntime.swift:445-446": "2a83a7d112bcd43f0711b47d31eb752fa787ac94f9cff38c8b189601e6818c77",
+    "ShapERuntime.swift:420": "bcaacb2e0807ec075facda8e4623f1878d52edb2bea0163fe444592ef3c2d26a",
+    "ShapERuntime.swift:441-442": "2a83a7d112bcd43f0711b47d31eb752fa787ac94f9cff38c8b189601e6818c77",
     "Tests/ShapERuntimeTests/Fixtures/README.md:20-22": "0bd8945b7372c109346540aa9d89f7abac0d9742d6034a47340c05c77b13bf48",
     "MetalMarchingCubes.swift:46-51": "026ca63c1bc3a5230ff9b7f9a612cf5d1ae08595345d91a602240f90c2ba4fd5",
     "MetalMarchingCubes.swift:58-59": "78f0cad22ca5fec5cd2e3dfcccccf2edff0e438b5a98d2b97e1aa2b396a7fd35",

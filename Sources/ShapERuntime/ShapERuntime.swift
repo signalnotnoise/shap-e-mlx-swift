@@ -388,18 +388,14 @@ public final class ShapERuntime: @unchecked Sendable {
             throw MeshAssemblyError.emptyExtraction
         }
 
-        // 5. Build presentation model and force resolution 
-        ShapELogger.debug("[ShapE] Pre-warming geometry arrays...")
+        // 5. Build presentation models from the already-materialized mesh bytes.
+        ShapELogger.debug("[ShapE] Preparing mesh results...")
         try await reportProgress(progress, "resolving", step: 0, total: 1)
         let startResolve = CFAbsoluteTimeGetCurrent()
         let output = meshBatch.meshes.map { ShapEMeshResult(meshResult: $0) }
         
-        // Prewarm MLX compilation trees by fetching standard matrices natively
-        for result in output {
-            MLX.eval(try result.mlxVertices(), try result.mlxFaces())
-        }
         try await reportProgress(progress, "resolving", step: 1, total: 1)
-        ShapELogger.debug("[ShapE] Array resolution completed in \(String(format: "%.2f", CFAbsoluteTimeGetCurrent() - startResolve))s")
+        ShapELogger.debug("[ShapE] Mesh result preparation completed in \(String(format: "%.2f", CFAbsoluteTimeGetCurrent() - startResolve))s")
 
         ShapELogger.debug("[ShapE] Total generation time: \(String(format: "%.2f", CFAbsoluteTimeGetCurrent() - startGenerate))s")
         return output

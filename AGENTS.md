@@ -16,8 +16,8 @@ Public entry points, `Sources/ShapERuntime/ShapERuntime.swift`:
 - `init(modelBundleURL:bpeVocabularyURL:)` at `ShapERuntime.swift:118`.
 - `generate(prompt:guidanceScale:numInferenceSteps:sigmaMin:sigmaMax:gridSize:queryBatchSize:seed:)` at `ShapERuntime.swift#ShapERuntime.generate` returns one `ShapEMeshResult`. Defaults include `guidanceScale` 15, `numInferenceSteps` 64, `gridSize` 128, `queryBatchSize` 65536, `seed` 0. This overload forces CPU marching cubes (`useMetalMarchingCubes: false` at `ShapERuntime.swift:243`).
 - `generate(prompt:batchSize:...)` at `ShapERuntime.swift:262-275` returns `[ShapEMeshResult]`.
-- `generate(image: CGImage, ...)` at `ShapERuntime.swift:410-423` returns `[ShapEMeshResult]`. Image guidance default is 3.
-- `generate(image: MLXArray, ...)` at `ShapERuntime.swift:445-457`. The comment on that line says the array is expected `[1, 224, 224, 3]` normalized.
+- `generate(image: CGImage, ...)` at `ShapERuntime.swift:406-419` returns `[ShapEMeshResult]`. Image guidance default is 3.
+- `generate(image: MLXArray, ...)` at `ShapERuntime.swift:441-453`. The comment on that line says the array is expected `[1, 224, 224, 3]` normalized.
 
 `ShapEMeshResult.verticesArray()` is `[Float]` of length `V * 3`. `facesArray()` is `[Int32]` of length `F * 3` (`ShapERuntime.swift#ShapEMeshResult.verticesArray`, `ShapERuntime.swift#ShapEMeshResult.facesArray`). The accessors read tensor bytes directly instead of `MLXArray.asArray`.
 

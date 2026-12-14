@@ -4,7 +4,7 @@ Verified source commit: `7ed124d1a9b408a84d3b96f0df66c53dd48b3de6` on `main`.
 
 That SHA is the commit recorded when the graph was measured. `scripts/verify_docs.py` does not ask git whether this commit is an ancestor of `HEAD`. It checks the cited lines in the working tree.
 
-Package release: `v0.2.0`. See [artifact ownership migration](wiki/02-Weights-and-Bundle.md) for source-breaking changes.
+Package release: `v0.2.1`. See [artifact ownership migration](wiki/02-Weights-and-Bundle.md) for source-breaking changes.
 
 Machine-readable index: [knowledge-graph.json](knowledge-graph.json).
 
@@ -58,3 +58,5 @@ Text/image transformers retain MLX weights and scalar metadata instead of source
 On iOS, each image request evaluates the CLIP grid into independent CPU bytes, releases the vision encoder and clears unused MLX buffers before loading Image300M. Only the current request holds image diffusion weights. Other platforms cache both image models.
 
 The image-parity CLI can isolate downstream sampling with `--image-parity-shared-grid` (`ImageParity.swift#ImageParityDump.run`). See [the real-image validation report](validation/2026-12-13-gundam-image-parity.md).
+
+In v0.2.1, final text generation wraps the materialized mesh bytes without creating and discarding MLX vertex/face arrays. Image generation and partial previews retain their geometry evaluation.

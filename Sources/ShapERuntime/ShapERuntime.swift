@@ -330,7 +330,6 @@ public final class ShapERuntime: @unchecked Sendable {
                         let output = meshBatch.meshes.map { ShapEMeshResult(meshResult: $0) }
                         for r in output {
                             MLX.eval(try r.mlxVertices(), try r.mlxFaces())
-                            _ = try r.colorsArray()
                         }
                         partial = output
                         Memory.clearCache()
@@ -398,10 +397,6 @@ public final class ShapERuntime: @unchecked Sendable {
         // Prewarm MLX compilation trees by fetching standard matrices natively
         for result in output {
             MLX.eval(try result.mlxVertices(), try result.mlxFaces())
-            if let rgbs = try result.colorsArray() {
-                // Implicit access evaluates graph memory safely.
-                _ = rgbs
-            }
         }
         try await reportProgress(progress, "resolving", step: 1, total: 1)
         ShapELogger.debug("[ShapE] Array resolution completed in \(String(format: "%.2f", CFAbsoluteTimeGetCurrent() - startResolve))s")
@@ -509,7 +504,6 @@ public final class ShapERuntime: @unchecked Sendable {
                         let output = meshBatch.meshes.map { ShapEMeshResult(meshResult: $0) }
                         for r in output {
                             MLX.eval(try r.mlxVertices(), try r.mlxFaces())
-                            _ = try r.colorsArray()
                         }
                         partial = output
                         Memory.clearCache()
@@ -573,9 +567,6 @@ public final class ShapERuntime: @unchecked Sendable {
         
         for result in output {
             MLX.eval(try result.mlxVertices(), try result.mlxFaces())
-            if let rgbs = try result.colorsArray() {
-                _ = rgbs
-            }
         }
         try await reportProgress(progress, "resolving", step: 1, total: 1)
         ShapELogger.debug("[ShapE] Array resolution completed in \(String(format: "%.2f", CFAbsoluteTimeGetCurrent() - startResolve))s")

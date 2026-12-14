@@ -20,6 +20,10 @@ The single-prompt `generate` always uses CPU marching cubes (`ShapERuntime.swift
 
 Partial previews inside the batch sampler also force CPU marching cubes. The comment is `ShapERuntime.swift:318`.
 
+## Preview and final colors
+
+For both text and image generation, `STFMeshRenderer.swift#STFMeshRenderer.extractMeshes` evaluates each color chunk, including the last short chunk, and stores the assembled RGBA bytes in the mesh. The runtime forwards previews and returns final meshes without reading those bytes back into a temporary Swift array. Calling `ShapERuntime.swift#ShapEMeshResult.colorsArray` copies four floats per colored vertex on demand.
+
 ## M3 Max red chair
 
 These numbers are copied from `README.md:95-116`. They are one local measurement, not a CI assertion.

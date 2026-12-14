@@ -57,7 +57,9 @@ xcodebuild test -scheme ShapERuntime-Package -destination 'platform=macOS' \
   -skipPackagePluginValidation -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO
 ```
 
-The test file reads `SHAP_E_BPE` and `SHAP_E_BUNDLE`, not the prefixed names.
+To run the optional preview color comparison, set `TEST_RUNNER_SHAP_E_COLOR_TEST_BUNDLE` to a full bundle containing the BPE vocabulary and both text and image weights. `ShapEMeshResultArrayTests.swift#ShapEMeshResultArrayTests.testPreviewColorParity` compares fixed-seed geometry and RGBA bytes with previews disabled and enabled. It checks stored previews after generation and exercises a short final color chunk.
+
+The tokenizer test file reads `SHAP_E_BPE` and `SHAP_E_BUNDLE`, not the prefixed names.
 
 `README.md:99` records one local macOS run of this scheme: 40 tests, 0 failures, then the three tokenizer tests passed once the vocabulary file was present. That run is not the GitHub Actions log.
 

@@ -31,6 +31,8 @@ flowchart TD
 
 `dLatent` and `nCtx` are bundle metadata (`RuntimeArtifactBundle.swift:157-158`), not literals in the sampler.
 
+Preview and final meshes carry their RGBA bytes in the mesh result. Callers can request a Swift array with `ShapERuntime.swift#ShapEMeshResult.colorsArray`.
+
 ## Where to find things
 
 | Task | Location |

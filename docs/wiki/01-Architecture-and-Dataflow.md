@@ -16,7 +16,7 @@ Library product `ShapERuntime` (`Package.swift:12-15`). The end-to-end type is `
 
 ## Image path
 
-`generate(image: CGImage)` calls `ImageProcessor.processCLIPImage` (`ShapERuntime.swift:429`). That function returns float32 `[1, 224, 224, 3]` (`ImageProcessor.swift:21-26`). `generate(image: MLXArray)` documents the same layout (`ShapERuntime.swift:450-451`).
+`generate(image: CGImage)` calls `ImageProcessor.processCLIPImage` (`ShapERuntime.swift:424`). That function returns float32 `[1, 224, 224, 3]` (`ImageProcessor.swift:21-26`). `generate(image: MLXArray)` documents the same layout (`ShapERuntime.swift:445-446`).
 
 `ensureImagePipeline` stages `ClipImageEmbedder` before `Image300MTransformer` per request on iOS and caches both on first use elsewhere (`ShapERuntime.swift#ShapERuntime.ensureImagePipeline`). The stub fixture has no `clip_vision` or `image300m` (`Tests/ShapERuntimeTests/Fixtures/README.md:20-22`).
 

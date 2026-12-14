@@ -4,7 +4,7 @@ Verified source commit: `7ed124d1a9b408a84d3b96f0df66c53dd48b3de6` on `main`.
 
 That SHA is the commit recorded when the graph was measured. `scripts/verify_docs.py` does not ask git whether this commit is an ancestor of `HEAD`. It checks the cited lines in the working tree.
 
-Package release: `v0.2.1`. See [artifact ownership migration](wiki/02-Weights-and-Bundle.md) for source-breaking changes.
+Package release: `v0.3.0`. See [artifact ownership migration](wiki/02-Weights-and-Bundle.md) for source-breaking changes.
 
 Machine-readable index: [knowledge-graph.json](knowledge-graph.json).
 
@@ -47,7 +47,7 @@ Preview and final meshes carry their RGBA bytes in the mesh result. Callers can 
 | MLX-backed tensor loading | `Sources/ShapERuntime/MLXRuntimeTensor.swift#MLXRuntimeTensor`, `Sources/ShapERuntime/RuntimeArtifactBundle.swift#RuntimeArtifactBundle.loadFamilyMLXTensors` |
 | Weights fetch and verify | `scripts/fetch_weights.py:34-61`, `scripts/fetch_weights.py:180-218` |
 | Tests | `Tests/ShapERuntimeTests/RuntimeBundleFixture.swift:3-25`, `Tests/ShapERuntimeTests/ShapEMeshResultArrayTests.swift#ShapEMeshResultArrayTests`, `run_tests.sh:17-20` |
-| CI and manifest | `Package.swift:1-22`, `.github/workflows/ci.yml:36-48`, `Package.resolved:4-11` |
+| CI and manifest | `Package.swift:1-22`, `.github/workflows/ci.yml:42-54`, `Package.resolved:4-11` |
 
 More detail: [wiki/01-Architecture-and-Dataflow.md](wiki/01-Architecture-and-Dataflow.md), [wiki/02-Weights-and-Bundle.md](wiki/02-Weights-and-Bundle.md), [wiki/03-Build-CI-and-Testing.md](wiki/03-Build-CI-and-Testing.md), [wiki/04-Memory-and-Performance.md](wiki/04-Memory-and-Performance.md).
 
@@ -60,3 +60,5 @@ On iOS, each image request evaluates the CLIP grid into independent CPU bytes, r
 The image-parity CLI can isolate downstream sampling with `--image-parity-shared-grid` (`ImageParity.swift#ImageParityDump.run`). See [the real-image validation report](validation/2026-12-13-gundam-image-parity.md).
 
 In v0.2.1, final text generation wraps the materialized mesh bytes without creating and discarding MLX vertex/face arrays. Image generation and partial previews retain their geometry evaluation.
+
+v0.3.0 requires Swift tools 6.3 and MLX Swift `"0.33.1"..<"0.34.0"`, pinned to 0.33.1. CI verifies the compiler minimum and serializes MLX tests. Earlier benchmark and parity reports retain their original dependency versions.

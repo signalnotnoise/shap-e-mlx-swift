@@ -454,8 +454,10 @@ def check_graph(graph: dict, errors: list[str]) -> None:
     ):
         if not meta.get(key):
             errors.append(f"metadata.{key} is empty")
-    if meta.get("swift_tools_version") != "6.2":
-        errors.append("metadata.swift_tools_version is not 6.2")
+    manifest = "\n".join(lines_of("Package.swift"))
+    tools = re.search(r"^//\s*swift-tools-version:\s*([0-9]+\.[0-9]+)", manifest)
+    if tools is None or meta.get("swift_tools_version") != tools.group(1):
+        errors.append("metadata.swift_tools_version does not match Package.swift")
     ids = set()
     for node in graph["nodes"]:
         ident = node["id"]

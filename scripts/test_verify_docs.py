@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import sys
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -20,6 +21,17 @@ class VerifyDocsTests(unittest.TestCase):
         source = Path(verify_docs.__file__).read_text(encoding="utf-8")
         for forbidden in ("merge-base", "rev-list", "is-ancestor", "subprocess"):
             self.assertNotIn(forbidden, source)
+
+    def test_tools_version_matches_manifest_instead_of_a_fixed_version(self) -> None:
+        metadata = dict.fromkeys(("repo", "branch", "verified_commit", "verified_commit_note", "mlx_swift_constraint"), "test")
+        graph = {"metadata": metadata, "nodes": [], "location_index": {}, "edges": []}
+        for declared, recorded, expected_error in [("6.3", "6.3", False), ("6.4", "6.4", False), ("6.3", "6.2", True)]:
+            with self.subTest(declared=declared, recorded=recorded):
+                metadata["swift_tools_version"] = recorded
+                errors = []
+                with patch.object(verify_docs, "lines_of", return_value=[f"// swift-tools-version: {declared}"]):
+                    verify_docs.check_graph(graph, errors)
+                self.assertEqual(bool(errors), expected_error)
 
     def test_pin_citation_rejects_the_import_lines(self) -> None:
         line = (

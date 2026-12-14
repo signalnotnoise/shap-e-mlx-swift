@@ -13,12 +13,12 @@ Shaded preview of the Metal mesh from the run in [Tested on](#tested-on). The OB
 
 ## Install
 
-This package is tagged v0.2.1, so the snippet uses that version.
+This package is tagged v0.3.0, so the snippet uses that version. Swift 6.3 or newer is required; MLX Swift is constrained to `"0.33.1"..<"0.34.0"`.
 
 ```swift
 // Package.swift
 dependencies: [
-    .package(url: "https://github.com/signalnotnoise/shap-e-mlx-swift.git", from: "0.2.1"),
+    .package(url: "https://github.com/signalnotnoise/shap-e-mlx-swift.git", from: "0.3.0"),
 ],
 targets: [
     .target(
@@ -120,7 +120,7 @@ The picture at the top is a 768 by 768 shaded render of that Metal OBJ. The file
 - Mesh generation quality, Torch parity, and CPU-versus-Metal mesh checks need the downloaded weights. They are not part of the unit tests or CI. `ShapECLI --parity` and `--image-parity` also expect reference files (for example `case.json` and `python_*.npy`) that are not in this repository.
 - The stub fixture has no `clip_vision` or `image300m` tensors, so it cannot exercise image generation.
 - iOS and visionOS are declared and are not built here. `.spi.yml` asks the Swift Package Index to build those Apple platforms and to generate documentation for `ShapERuntime`. This CI workflow does not generate documentation, and there is no checked-in DocC catalog.
-- The package is tagged v0.2.1 and is listed on the Swift Package Index: https://swiftpackageindex.com/signalnotnoise/shap-e-mlx-swift
+- The package is tagged v0.3.0 and is listed on the Swift Package Index: https://swiftpackageindex.com/signalnotnoise/shap-e-mlx-swift
 
 ## Attribution
 

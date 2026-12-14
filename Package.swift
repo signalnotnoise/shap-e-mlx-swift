@@ -1,4 +1,4 @@
-// swift-tools-version: 6.2
+// swift-tools-version: 6.3
 import PackageDescription
 
 let package = Package(
@@ -19,7 +19,7 @@ let package = Package(
         ),
     ],
     dependencies: [
-        .package(url: "https://github.com/ml-explore/mlx-swift", "0.31.3"..<"0.31.5")
+        .package(url: "https://github.com/ml-explore/mlx-swift", "0.33.1"..<"0.34.0")
     ],
     targets: [
         .target(

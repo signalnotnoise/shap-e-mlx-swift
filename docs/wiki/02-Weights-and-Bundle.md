@@ -53,6 +53,8 @@ Tests look for `SHAP_E_BPE`, then `SHAP_E_BUNDLE/bpe_simple_vocab_16e6.txt.gz`, 
 
 ## API migration for artifact ownership
 
+Version `v0.2.0` introduces the source-breaking changes below. Consumers upgrading from `v0.1.0` should update artifact access and explicit transformer configurations.
+
 The runtime no longer exposes `textArtifact`. Use `runtime.transformer.nCtx` and `runtime.transformer.dLatent` for inference dimensions. `Text300MTransformer`, `Image300MTransformer`, `ClipTextEmbedder`, and `DecoderParamsProjector` no longer expose their source `artifact` properties. Applications that need original tensor bytes can explicitly load an artifact from `RuntimeArtifactBundle`; keeping that value also keeps its source bytes alive.
 
 Use `runtime.embedder.contextLength` where a caller previously read `runtime.embedder.artifact.contextLength`. Decoder metadata is available through `latentCtx`, `latentWarpName`, and `latentWarpCoeff1`. Explicit text/image transformer configuration initializers now require `nCtx` and `dLatent`; supply them from the same artifact passed to the transformer. The convenience `init(artifact:)` path supplies them automatically. These are source-breaking API changes, not a patch-compatible migration.

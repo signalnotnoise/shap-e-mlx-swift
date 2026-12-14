@@ -3,12 +3,13 @@
     "repo": "signalnotnoise/shap-e-mlx-swift",
     "branch": "main",
     "verified_commit": "7ed124d1a9b408a84d3b96f0df66c53dd48b3de6",
-    "verified_commit_note": "verified_commit is 7ed124d, which expanded ShapEMeshResult accessors and shifted later ShapERuntime.swift line ranges. This docs commit is a follow-up that retargets those anchors. The checker does not use git history. It does not require verified_commit to equal HEAD or to be an ancestor of HEAD. Every cited line is checked against the working tree, including a source token named after the citation when the sentence has one. This working-tree documentation update retargets moved citations and records MLXRuntimeTensor loading and transformer artifact release; verified_commit remains the original measured source commit, not a claim that these changes exist at that SHA. Further working-tree updates document CLIP text/decoder artifact release and MLXRuntimeTensor regression tests; the original verified_commit is unchanged.",
+    "verified_commit_note": "verified_commit is 7ed124d, which expanded ShapEMeshResult accessors and shifted later ShapERuntime.swift line ranges. This docs commit is a follow-up that retargets those anchors. The checker does not use git history. It does not require verified_commit to equal HEAD or to be an ancestor of HEAD. Every cited line is checked against the working tree, including a source token named after the citation when the sentence has one. This working-tree documentation update retargets moved citations and records MLXRuntimeTensor loading and transformer artifact release; verified_commit remains the original measured source commit, not a claim that these changes exist at that SHA. Further working-tree updates document CLIP text/decoder artifact release and MLXRuntimeTensor regression tests; the original verified_commit is unchanged. The v0.2.0 release documentation updates installation and migration guidance without changing the historical measured source commit.",
     "generated_at": "2026-11-27T18:20:00Z",
     "swift_tools_version": "6.2",
     "mlx_swift_constraint": "\"0.31.3\"..<\"0.31.5\"; Package.resolved pins 0.31.3 (revision 61b9e011e09a62b489f6bd647958f1555bdf2896). Capped below 0.31.5 because 0.31.5+ requires swift-tools-version 6.3.",
     "image_weight_lifetime": "On iOS, each image request evaluates the CLIP grid into independent CPU bytes, releases the vision encoder and clears unused MLX buffers before loading Image300M. Only the current request holds image diffusion weights. Other platforms cache both image models.",
-    "content_hash_note": "content_hashes are SHA-256 of markdown line-range citations, joined by newlines with a trailing newline. Swift symbol citations and knowledge-graph symbol nodes are not hashed."
+    "content_hash_note": "content_hashes are SHA-256 of markdown line-range citations, joined by newlines with a trailing newline. Swift symbol citations and knowledge-graph symbol nodes are not hashed.",
+    "package_release": "v0.2.0"
   },
   "location_index": {
     "tokenizer": [

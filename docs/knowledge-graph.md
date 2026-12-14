@@ -4,6 +4,8 @@ Verified source commit: `7ed124d1a9b408a84d3b96f0df66c53dd48b3de6` on `main`.
 
 That SHA is the commit recorded when the graph was measured. `scripts/verify_docs.py` does not ask git whether this commit is an ancestor of `HEAD`. It checks the cited lines in the working tree.
 
+Package release: `v0.2.0`. See [artifact ownership migration](wiki/02-Weights-and-Bundle.md) for source-breaking changes.
+
 Machine-readable index: [knowledge-graph.json](knowledge-graph.json).
 
 ## Dataflow

@@ -154,8 +154,7 @@ public final class STFMeshRenderer: @unchecked Sendable {
         guard queryBatchSize > 0 else { throw STFRendererError.invalidQueryBatchSize(queryBatchSize) }
 
         let batchSize = try dynamicBatchSize(dynamicParams)
-        let points = volumeQueryPoints(gridSize: activeGrid) // [G^3, 3]
-        let pointCount = points.shape[0]
+        let pointCount = activeGrid * activeGrid * activeGrid
         let chunkCount = max(1, Int(ceil(Double(pointCount) / Double(max(queryBatchSize, 1)))))
 
         var sdfBatches: [MLXArray] = []
@@ -165,7 +164,8 @@ public final class STFMeshRenderer: @unchecked Sendable {
             let j = min(i + queryBatchSize, pointCount)
             chunkIndex += 1
             try throwIfMetalNotPermitted()
-            var chunk = try signedDistance(positions: points[i..<j], dynamicParams: dynamicParams)
+            let points = volumePointChunk(gridSize: activeGrid, range: i..<j)
+            var chunk = try signedDistance(positions: points, dynamicParams: dynamicParams)
 
             if chunk.ndim == 2 {
                 chunk = chunk.expandedDimensions(axes: [0])
@@ -252,21 +252,21 @@ public final class STFMeshRenderer: @unchecked Sendable {
         guard activeGrid >= 2 else { throw STFRendererError.invalidGridSize(activeGrid) }
         guard queryBatchSize > 0 else { throw STFRendererError.invalidQueryBatchSize(queryBatchSize) }
 
-        let (fields, batchSize) = try extractSDFFields(
-            dynamicParams: dynamicParams,
-            queryBatchSize: queryBatchSize,
-            gridSizeOverride: gridSizeOverride,
-            progress: progress
-        )
-
+        let batchSize = try dynamicBatchSize(dynamicParams)
         var meshes: [MeshResult] = []
-
         for b in 0..<batchSize {
-            progress?("meshing", b + 1, max(batchSize, 1))
-
-            let (verts, faces) = try meshFromSDFField(
-                field: fields[b],
-                useMetalMarchingCubes: useMetalMarchingCubes
+            try throwIfMetalNotPermitted()
+            let paramsI = batchSize == 1 ? dynamicParams : dynamicParams.mapValues { $0[b..<(b + 1)] }
+            // Keep volume progress cumulative. Only the final row may advance
+            // monotonic clients to the terminal meshing and color phases.
+            let finalProgress = b == batchSize - 1 ? progress : nil
+            let volumeProgress: MeshExtractProgress? = progress.map { report in
+                { phase, step, total in report(phase, b * total + step, batchSize * total) }
+            }
+            let (verts, faces) = try meshRow(
+                paramsI, queryBatchSize: queryBatchSize, grid: activeGrid,
+                useMetal: useMetalMarchingCubes, volumeProgress: volumeProgress,
+                beforeMeshing: { finalProgress?("meshing", batchSize, batchSize) }
             )
             guard faces.shape[0] > 0 else {
                 meshes.append(try emptyMeshResult(artifactInfo: artifactInfo))
@@ -275,7 +275,6 @@ public final class STFMeshRenderer: @unchecked Sendable {
 
             var vertChannels: [String: RuntimeTensor]? = nil
             if includeVertexColors && verts.shape[0] > 0 {
-                let paramsI = dynamicParams.mapValues { $0[b..<(b+1)] }
                 ShapELogger.debug("[Debug] extractMeshes: evaluating texture for \(verts.shape[0]) vertices in chunks of \(queryBatchSize)")
                 
                 let vertCount = verts.shape[0]
@@ -289,7 +288,7 @@ public final class STFMeshRenderer: @unchecked Sendable {
                     try throwIfMetalNotPermitted()
                     let chunk = try textureChannels(positions: verts[i..<j], dynamicParams: paramsI)
                     MLX.eval(chunk)
-                    progress?("colors", colorChunkIndex, colorChunkCount)
+                    finalProgress?("colors", colorChunkIndex, colorChunkCount)
                     chunks.append(chunk)
                     //TODO: really investigate Memory.clearCache()
                     i = j
@@ -344,6 +343,19 @@ public final class STFMeshRenderer: @unchecked Sendable {
         let bboxMaxF = bboxMax.asArray(Float.self)
         let bbox = BoundingBox(minCorner: bboxMinF, maxCorner: bboxMaxF)
         return MeshBatchResult(meshes: meshes, bbox: bbox, timings: [:], artifactInfo: artifactInfo)
+    }
+
+    /// Scope the dense field to one row and release it before vertex coloring.
+    private func meshRow(
+        _ params: [String: MLXArray], queryBatchSize: Int, grid: Int,
+        useMetal: Bool, volumeProgress: MeshExtractProgress?, beforeMeshing: () -> Void
+    ) throws -> (MLXArray, MLXArray) {
+        let (fields, _) = try extractSDFFields(
+            dynamicParams: params, queryBatchSize: queryBatchSize,
+            gridSizeOverride: grid, progress: volumeProgress
+        )
+        beforeMeshing()
+        return try meshFromSDFField(field: fields[0], useMetalMarchingCubes: useMetal)
     }
 
     // MARK: - NeRSTF forward pass
@@ -464,10 +476,15 @@ public final class STFMeshRenderer: @unchecked Sendable {
         defer { volumeCacheLock.unlock() }
         if let cached = volumePointsCache[G] { return cached }
 
-        
+        let points = volumePointChunk(gridSize: G, range: 0..<(G * G * G))
+        volumePointsCache[G] = points
+        return points
+    }
+
+    /// Decode absolute linear indices so partial chunks preserve the dense grid's XYZ order.
+    func volumePointChunk(gridSize G: Int, range: Range<Int>) -> MLXArray {
         let squared = G * G
-        let total =  squared * G
-        let indices = MLX.arange(total, dtype: .int32)
+        let indices = MLX.arange(range.lowerBound, range.upperBound, dtype: .int32)
 
         let zs = (indices % G).asType(.float32)
         let ys = (indices.floorDivide(G) % G).asType(.float32)
@@ -476,10 +493,7 @@ public final class STFMeshRenderer: @unchecked Sendable {
         let grid = MLX.stacked([xs, ys, zs], axis: 1)
 
         let scale = (bboxMax - bboxMin)/MLXArray(Float(G - 1))
-        let pts = grid  * scale + bboxMin
-
-        volumePointsCache[G] = pts
-        return pts
+        return grid * scale + bboxMin
     }
 
     // MARK: - Utilities

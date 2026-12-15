@@ -54,3 +54,11 @@ On iOS, each image request evaluates the CLIP grid into independent CPU bytes, r
 ## Final text geometry preparation
 
 In v0.2.1, final text generation wraps the renderer's materialized mesh bytes without calling `mlxVertices()` or `mlxFaces()` solely to discard the resulting arrays. These accessors construct new MLX arrays; they do not cache arrays in the returned mesh. The `resolving` progress phase remains for client compatibility. Image generation and partial previews retain their existing geometry evaluation.
+
+## Variation memory
+
+Each generation call encodes its text or input images once. The sampler receives repeated embedding bytes and independent noise per seed. No prompt cache survives the request.
+
+Final meshes and previews slice projected parameters by row before evaluating the dense volume. The renderer generates XYZ coordinates from each chunk’s absolute index range and releases each field before coloring the row. Only explicit calls to the dense coordinate API populate its cache. The full-field API still returns all requested rows. Volume progress counts chunks across variations and the final row reports the terminal meshing and color phases.
+
+`testVariationsMatchIndependentSeeds` runs with `SHAP_E_BUNDLE` and `SHAP_E_BPE` pointing to full weights and vocabulary. It checks text and image batch order, face indices, positions and RGBA against single-seed CPU marching cubes.

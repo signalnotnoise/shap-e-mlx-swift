@@ -284,13 +284,13 @@ public final class ShapERuntime: @unchecked Sendable {
         // 1. Tokenize and encode the text prompt
         ShapELogger.debug("[ShapE] Tokenizing and embedding text...")
         let startEmbed = CFAbsoluteTimeGetCurrent()
-        let prompts = Array(repeating: prompt, count: batchSize)
-        let embeddings = try embedder.embedText(prompts)
-        let uncondPrompts = Array(repeating: "", count: batchSize)
-        let uncondEmbeddings = try embedder.embedText(uncondPrompts)
-
-        let actualBatchSize = embeddings.shape[0]
-        let latentShape = (batchSize: actualBatchSize, dLatent: transformer.dLatent)
+        let encoded = try embedder.embedText([prompt])
+        let embeddings = try encoded.repeatedForVariations(batchSize)
+        let usesGuidance = guidanceScale != 0 && guidanceScale != 1
+        let uncondEmbeddings = try usesGuidance
+            ? (prompt.isEmpty ? embeddings : embedder.embedText([""]).repeatedForVariations(batchSize))
+            : nil
+        let latentShape = (batchSize: batchSize, dLatent: transformer.dLatent)
         ShapELogger.debug("[ShapE] Text embedding completed in \(String(format: "%.2f", CFAbsoluteTimeGetCurrent() - startEmbed))s")
         try await reportProgress(progress, "embedding", step: 1, total: 1)
 
@@ -458,12 +458,12 @@ public final class ShapERuntime: @unchecked Sendable {
         try await reportProgress(progress, "embedding", step: 0, total: 1)
         ShapELogger.debug("[ShapE] Embedding image...")
         let startEmbed = CFAbsoluteTimeGetCurrent()
-        let batchedImage = batchSize > 1 ? MLX.concatenated(Array(repeating: image, count: batchSize), axis: 0) : image
-        let (embeddings, imageTransformer, imageDenoiser) = try ensureImagePipeline(batchedImage)
+        let (grid, imageTransformer, imageDenoiser) = try ensureImagePipeline(image)
+        let embeddings = try grid.repeatedForVariations(batchSize)
 
         // The official Shap-E implementation uses zeros for unconditional image embeddings, not a solid black image.
         let uncondEmbeddings: RuntimeTensor? = nil
-        let actualBatchSize = batchedImage.shape[0]
+        let actualBatchSize = embeddings.shape[0]
         let latentShape = (batchSize: actualBatchSize, dLatent: imageTransformer.dLatent)
 
         ShapELogger.debug("[ShapE] Image embedding completed in \(String(format: "%.2f", CFAbsoluteTimeGetCurrent() - startEmbed))s")
@@ -594,5 +594,22 @@ private extension ShapERuntime {
             nCtx: artifact.nCtx
         )
         return (transformer, denoiser)
+    }
+}
+
+extension RuntimeTensor {
+    /// Repeat complete encoded batches in input order, including multi-image inputs.
+    func repeatedForVariations(_ count: Int) throws -> RuntimeTensor {
+        guard count > 0 else { throw ShapERuntimeError.invalidBatchSize(count) }
+        guard count > 1 else { return self }
+        var dimensions = shape
+        guard !dimensions.isEmpty, dimensions[0] > 0,
+              count <= Int.max / dimensions[0], count <= Int.max / max(data.count, 1) else {
+            throw RuntimeArtifactError.invalidTensorShape(name: name, shape: shape)
+        }
+        dimensions[0] *= count
+        var bytes = Data(capacity: data.count * count)
+        for _ in 0..<count { bytes.append(data) }
+        return try RuntimeTensor(name: name, shape: dimensions, dataType: dataType, data: bytes)
     }
 }

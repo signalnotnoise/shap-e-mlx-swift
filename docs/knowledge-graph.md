@@ -14,10 +14,11 @@ Machine-readable index: [knowledge-graph.json](knowledge-graph.json).
 flowchart TD
   prompt[Text prompt] --> tok[ClipSimpleTokenizer]
   tok --> textEnc[ClipTextEmbedder]
-  textEnc --> samp[KarrasSampler plus Text300MTransformer]
+  textEnc -->|repeat embedding| samp[KarrasSampler plus Text300MTransformer]
   samp --> latent["latent batch by dLatent"]
   latent --> proj[DecoderParamsProjector]
-  proj --> stf[STFMeshRenderer]
+  proj -->|one variation at a time| stf[STFMeshRenderer]
+  coords[XYZ coordinates per query chunk] --> stf
   stf --> cpu[MarchingCubes.extract]
   stf --> metal[MetalMarchingCubes]
   cpu --> mesh[MeshResult]
@@ -25,7 +26,7 @@ flowchart TD
   mesh --> obj[MeshExport.writeOBJ]
   image[CGImage] --> prep[ImageProcessor]
   prep --> vision[ClipImageEmbedder]
-  vision --> imageTx[Image300MTransformer]
+  vision -->|repeat grid| imageTx[Image300MTransformer]
   imageTx --> samp
 ```
 

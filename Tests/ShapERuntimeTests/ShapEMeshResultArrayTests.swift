@@ -89,3 +89,77 @@ final class ShapEMeshResultArrayTests: XCTestCase {
         }
     }
 }
+
+extension ShapEMeshResultArrayTests {
+    func testVariationEmbeddingsPreserveWholeInputBatches() throws {
+        let text = try tensor([Float(1), 2], .float32, shape: [1, 2])
+        XCTAssertEqual(try text.repeatedForVariations(1), text)
+        XCTAssertEqual(try text.repeatedForVariations(4).shape, [4, 2])
+        XCTAssertThrowsError(try text.repeatedForVariations(0))
+        let images = try tensor([Float(1), 2, 3, 4], .float32, shape: [2, 1, 2])
+        let grids = try images.repeatedForVariations(2)
+        XCTAssertEqual(grids.shape, [4, 1, 2])
+        XCTAssertEqual(grids.data, images.data + images.data)
+    }
+
+    func testVariationsMatchIndependentSeeds() async throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let path = env["SHAP_E_BUNDLE"], let bpe = env["SHAP_E_BPE"] else {
+            throw XCTSkip("Set SHAP_E_BUNDLE and SHAP_E_BPE for real-weight variation checks.")
+        }
+        let runtime = try ShapERuntime(modelBundleURL: URL(fileURLWithPath: path),
+                                       bpeVocabularyURL: URL(fileURLWithPath: bpe))
+        for image in [false, true] {
+            func generate(_ count: Int, _ seed: Int) async throws -> [ShapEMeshResult] {
+                if image {
+                    return try await runtime.generate(
+                        image: MLX.zeros([1, 224, 224, 3], type: Float.self), batchSize: count,
+                        numInferenceSteps: 4, gridSize: 32, queryBatchSize: 4096, seed: seed)
+                }
+                return try await runtime.generate(
+                    prompt: "a red chair", batchSize: count, numInferenceSteps: 4,
+                    gridSize: 32, queryBatchSize: 4096, seed: seed)
+            }
+            let batch = try await generate(2, 7)
+            XCTAssertEqual(batch.count, 2)
+            for (index, result) in batch.enumerated() {
+                let single = try await generate(1, 7 + index)
+                let expected = try XCTUnwrap(single.first).meshResult
+                XCTAssertGreaterThan(expected.faces.elementCount, 0)
+                XCTAssertEqual(result.meshResult.faces.data, expected.faces.data)
+                // Batched decoder projection can round differently. Require the
+                // same topology and bound the error for every position and color.
+                func compare(_ lhs: RuntimeTensor, _ rhs: RuntimeTensor, tolerance: Float) throws {
+                    XCTAssertEqual(lhs.shape, rhs.shape)
+                    let pairs = try zip(lhs.float32Values(), rhs.float32Values())
+                    let delta = pairs.reduce(Float.zero) { largest, pair in
+                        let difference = abs(pair.0 - pair.1)
+                        return difference.isFinite ? max(largest, difference) : .infinity
+                    }
+                    XCTAssertLessThanOrEqual(delta, tolerance, "image=\(image), row=\(index), \(lhs.name)")
+                }
+                // Stay within 1% of a grid cell and one 8-bit color level.
+                try compare(result.meshResult.vertices, expected.vertices, tolerance: 2.0 / 31 / 100)
+                try compare(XCTUnwrap(result.meshResult.vertexChannels?["RGBA"]),
+                            XCTUnwrap(expected.vertexChannels?["RGBA"]), tolerance: 1.0 / 255)
+            }
+        }
+    }
+}
+
+extension ShapEMeshResultArrayTests {
+    func testVolumeChunksMatchDenseGridAcrossPlaneBoundaries() throws {
+        let bundle = try RuntimeArtifactBundle(bundleURL: RuntimeBundleFixture.bundleURL)
+        let renderer = try STFMeshRenderer(artifact: bundle.loadRendererArtifact())
+        let grid = 7
+        let total = grid * grid * grid
+        let dense = renderer.volumeQueryPoints(gridSize: grid).asArray(Float.self)
+        for size in [13, 49, 128, 4096] {
+            let chunks = stride(from: 0, to: total, by: size).flatMap { start in
+                renderer.volumePointChunk(gridSize: grid, range: start..<min(start + size, total))
+                    .asArray(Float.self)
+            }
+            XCTAssertEqual(chunks, dense)
+        }
+    }
+}

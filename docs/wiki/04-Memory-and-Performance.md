@@ -14,11 +14,11 @@
 
 ## Batching
 
-`generate` defaults `queryBatchSize` to 65536 and `gridSize` to 128 (`ShapERuntime.swift#ShapERuntime.generate`). `STFMeshRenderer.extractMeshes` uses the same query-batch default (`STFMeshRenderer.swift:244-253`) and rejects a grid smaller than 2.
+`generate` defaults `queryBatchSize` to 65536 and `gridSize` to 128 (`ShapERuntime.swift#ShapERuntime.generate`). `STFMeshRenderer.extractMeshes` uses the same query-batch default (`STFMeshRenderer.swift#STFMeshRenderer.extractMeshes`) and rejects a grid smaller than 2.
 
-The single-prompt `generate` always uses CPU marching cubes (`ShapERuntime.swift:243`). Metal is available on the batch overload (`ShapERuntime.swift#ShapERuntime.generate`) and on `ShapECLI --ab-mesh`.
+The single-prompt `generate` always uses CPU marching cubes (`ShapERuntime.swift:246`). Metal is available on the batch overload (`ShapERuntime.swift#ShapERuntime.generate`) and on `ShapECLI --ab-mesh`.
 
-Partial previews inside the batch sampler also force CPU marching cubes. The comment is `ShapERuntime.swift:318`.
+Partial previews inside the batch sampler also force CPU marching cubes. The comment is `ShapERuntime.swift:326`.
 
 ## Preview and final colors
 
@@ -59,6 +59,28 @@ In v0.2.1, final text generation wraps the renderer's materialized mesh bytes wi
 
 Each generation call encodes its text or input images once. The sampler receives repeated embedding bytes and independent noise per seed. No prompt cache survives the request.
 
-Final meshes and previews slice projected parameters by row before evaluating the dense volume. The renderer generates XYZ coordinates from each chunk’s absolute index range and releases each field before coloring the row. Only explicit calls to the dense coordinate API populate its cache. The full-field API still returns all requested rows. Volume progress counts chunks across variations and the final row reports the terminal meshing and color phases.
+With `meshExtraction: .slabStreaming(depth: 8)`, batches larger than one evaluate X slabs across every variation in one native MLX batch, for both final meshes and previews. The default `.fullVolume` retains one full field at a time per variation. Slab depth must be positive; depths larger than the padded cell count are bounded to that count. Both strategies support either marching-cubes backend. Query coordinates are still generated from absolute indices in chunks, and the SDF query-point budget is divided across variations (`max(1, queryBatchSize / batchSize)` positions per row). This avoids multiplying the previous per-query MLP activation footprint by the variation count. If the batch itself exceeds the point budget, one point per row is the minimum. Color queries keep the original per-row limit. The dense single-item extraction path is unchanged. Only explicit calls to the dense coordinate API populate its cache; the full-field API still returns all requested rows.
+
+Each slab owns disjoint padded-grid cells and shares its final sample plane with the next slab. Only the six exterior faces are padded with -1. Both marching-cubes backends interpolate using the full lattice, then stitch by global grid-edge IDs. Final vertices are sorted by global edge ID (the dense CPU ordering); Metal triangle order remains unspecified. No coordinate rounding or tolerance-based welding is used. SDF storage is bounded by batch × (slab depth + 1) × (grid + 2)², plus one shared plane per variation, one query output, and backend temporaries. Output geometry and its edge map still grow with total mesh size.
+
+All SDF samples are evaluated once. Volume progress counts slab query chunks; the terminal meshing notification follows all slabs, and color progress retains its final-row behavior. Cancellation/foreground checks run before slab queries and each row’s extraction; Metal checks again before each command-buffer submission. Colors are evaluated per row after stitching, preserving mesh order and the existing channel layout.
 
 `testVariationsMatchIndependentSeeds` runs with `SHAP_E_BUNDLE` and `SHAP_E_BPE` pointing to full weights and vocabulary. It checks text and image batch order, face indices, positions and RGBA against single-seed CPU marching cubes.
+
+The implementation and grid-257 batch-2/batch-4 comparisons are recorded in [the slab validation report](../validation/2026-12-15-batched-slabs.md).
+
+### Selecting extraction publicly
+
+All text and image `generate` overloads and `STFMeshRenderer.extractMeshes` accept `meshExtraction: MeshExtractionStrategy = .fullVolume` (`STFMeshRenderer.swift#MeshExtractionStrategy`). Existing callers retain full-volume behavior. To opt in:
+
+```swift
+let meshes = try await runtime.generate(
+    prompt: "a red chair",
+    batchSize: 4,
+    meshExtraction: .slabStreaming(depth: 8)
+)
+```
+
+Use `.fullVolume` explicitly for the baseline or `.slabStreaming()` for the default depth of eight cells. The strategy does not change denoising, projection, seeds, backend selection, or the per-row color pass. Single-item extraction stays full-volume under either strategy. Invalid depths throw `STFRendererError.invalidSlabDepth` even for single-item requests; generation validates before embedding or sampling.
+
+Slab finalization releases each row’s CPU accumulator and edge map immediately after constructing its MLX geometry. The renderer consumes completed geometry in variation order using a reversed array and `popLast()`, so already-packaged rows no longer remain retained in the batch source array. The current row still requires temporary overlap during conversion to result bytes; unprocessed rows and returned results remain live.

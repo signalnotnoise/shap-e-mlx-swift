@@ -26,9 +26,18 @@ public enum MarchingCubes {
         bboxMin: MLXArray,
         bboxSize: MLXArray
     ) -> (verts: MLXArray, faces: MLXArray) {
-        guard sdf.ndim == 3 else { return emptyMesh() }
+        let mesh = extractIdentified(sdf: sdf, bboxMin: bboxMin, bboxSize: bboxSize)
+        return (mesh.verts, mesh.faces)
+    }
+
+    /// Internal slab entry point. Edge IDs remain local to sdf; positions use the full lattice.
+    static func extractIdentified(
+        sdf: MLXArray, bboxMin: MLXArray, bboxSize: MLXArray,
+        fullShape: [Int]? = nil, offsetX: Int = 0
+    ) -> IdentifiedMesh {
+        guard sdf.ndim == 3 else { return .empty }
         let (X, Y, Z) = (sdf.shape[0], sdf.shape[1], sdf.shape[2])
-        guard X >= 2 && Y >= 2 && Z >= 2 else { return emptyMesh() }
+        guard X >= 2 && Y >= 2 && Z >= 2 else { return .empty }
 
         let lookupTable = LookupTable.shared
 
@@ -71,7 +80,7 @@ public enum MarchingCubes {
         let localTris  = lookupTable.cases[flatBits]                                  // [C, 5, 3]
         let localMasks = lookupTable.masks[flatBits]                                  // [C, 5]
 
-        guard MLX.any(localMasks).item(Bool.self) else { return emptyMesh() }
+        guard MLX.any(localMasks).item(Bool.self) else { return .empty }
 
         // ---- Global edge indices for each triangle vertex ----------------------
         let C   = cubeCoords.shape[0]
@@ -84,7 +93,7 @@ public enum MarchingCubes {
         // Compact: keep only triangles where mask == true
         let selectedTris = compactRowsByMask(gTris.reshaped(-1, 3),
                                               mask: localMasks.reshaped(-1))   // [T, 3]
-        guard selectedTris.shape[0] > 0 else { return emptyMesh() }
+        guard selectedTris.shape[0] > 0 else { return .empty }
 
         // ---- Build unique vertex list ------------------------------------------
         let flatSelected  = selectedTris.reshaped(-1)                         // [3T]
@@ -109,11 +118,13 @@ public enum MarchingCubes {
         let s1 = sdf[v1[0..., 0], v1[0..., 1], v1[0..., 2]]                   // [V]
         let s2 = sdf[v2[0..., 0], v2[0..., 1], v2[0..., 2]]                   // [V]
 
-        let gridSizeF = MLXArray([Float(X - 1), Float(Y - 1), Float(Z - 1)])
+        let full = fullShape ?? [X, Y, Z]
+        let gridSizeF = MLXArray(full.map { Float($0 - 1) })
+        let origin = MLXArray([Float(offsetX), 0, 0])
         let bmin      = bboxMin.asType(Float.self)
         let bsz       = bboxSize.asType(Float.self)
-        let p1 = (v1.asType(Float.self) / gridSizeF) * bsz + bmin
-        let p2 = (v2.asType(Float.self) / gridSizeF) * bsz + bmin
+        let p1 = ((v1.asType(Float.self) + origin) / gridSizeF) * bsz + bmin
+        let p2 = ((v2.asType(Float.self) + origin) / gridSizeF) * bsz + bmin
 
         let denom = s1 - s2
         let safeDenom = MLX.where(denom .== 0.0, MLXArray(Float(1e-5)), denom)
@@ -121,7 +132,7 @@ public enum MarchingCubes {
         let verts = (t * p2 + (Float(1.0) - t) * p1).asType(Float.self)        // [V, 3]
 
         ShapELogger.debug("[Debug] MarchingCubes: extracted \(verts.shape[0]) vertices, \(faces.shape[0]) faces")
-        return (verts, faces.asType(Int32.self))
+        return IdentifiedMesh(verts: verts, faces: faces.asType(Int32.self), edgeIDs: usedVertIdx)
     }
 
     // MARK: - Edge index mapping

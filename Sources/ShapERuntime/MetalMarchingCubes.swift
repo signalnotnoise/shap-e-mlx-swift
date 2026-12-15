@@ -27,6 +27,8 @@ public enum MetalMarchingCubes {
         var gridSize: simd_uint4
         var bboxMin: simd_float4
         var bboxSize: simd_float4
+        var fullGridSize: simd_uint4
+        var gridOffset: simd_uint4
     }
     
     nonisolated(unsafe) private static var device: MTLDevice? = MTLCreateSystemDefaultDevice()
@@ -77,6 +79,15 @@ public enum MetalMarchingCubes {
         bboxMin: MLXArray,
         bboxSize: MLXArray
     ) throws -> (verts: MLXArray, faces: MLXArray) {
+        let mesh = try extractIdentified(sdf: sdf, bboxMin: bboxMin, bboxSize: bboxSize)
+        return (mesh.verts, mesh.faces)
+    }
+
+    static func extractIdentified(
+        sdf: MLXArray, bboxMin: MLXArray, bboxSize: MLXArray,
+        fullShape: [Int]? = nil, offsetX: Int = 0,
+        check: () throws -> Void = { try Task.checkCancellation() }
+    ) throws -> IdentifiedMesh {
         try setup()
         guard let device = device, let commandQueue = commandQueue,
               let countPipelineState = countPipelineState,
@@ -107,10 +118,13 @@ public enum MetalMarchingCubes {
         let bboxMinF = bboxMin.asArray(Float.self)
         let bboxSizeF = bboxSize.asArray(Float.self)
         
+        let full = fullShape ?? sdf.shape
         var uniforms = Uniforms(
             gridSize: simd_uint4(UInt32(X), UInt32(Y), UInt32(Z), 0),
             bboxMin: simd_float4(bboxMinF[0], bboxMinF[1], bboxMinF[2], 0),
-            bboxSize: simd_float4(bboxSizeF[0], bboxSizeF[1], bboxSizeF[2], 0)
+            bboxSize: simd_float4(bboxSizeF[0], bboxSizeF[1], bboxSizeF[2], 0),
+            fullGridSize: simd_uint4(UInt32(full[0]), UInt32(full[1]), UInt32(full[2]), 0),
+            gridOffset: simd_uint4(UInt32(offsetX), 0, 0, 0)
         )
         
         let totalVoxels = X * Y * Z
@@ -138,13 +152,14 @@ public enum MetalMarchingCubes {
         countCE.dispatchThreads(gridSize, threadsPerThreadgroup: tgSize)
         countCE.endEncoding()
         
+        try check()
         countCB.commit()
         countCB.waitUntilCompleted()
         
         // 3. Read back Atomic Counters
         let totalTris = Int(totalTrianglesBuffer.contents().load(as: UInt32.self))
         if totalTris == 0 {
-            return (MLX.zeros([0, 3], type: Float.self), MLX.zeros([0, 3], type: Int32.self))
+            return .empty
         }
         
         let totalVerts = totalTris * 3
@@ -171,6 +186,7 @@ public enum MetalMarchingCubes {
         extractCE.dispatchThreads(gridSize, threadsPerThreadgroup: tgSize)
         extractCE.endEncoding()
         
+        try check()
         extractCB.commit()
         extractCB.waitUntilCompleted()
         
@@ -187,6 +203,7 @@ public enum MetalMarchingCubes {
         // 6. Weld unindexed vertices by shared grid-edge identity (matches CPU MarchingCubes).
         // Adjacent cubes recompute the same edge independently; welding by edge ID is
         // topologically correct and immune to float ULP / NaN key issues.
+        var uniqueEdgeIDs: [Int32] = []
         var uniqueVerts: [Float] = []
         uniqueVerts.reserveCapacity(totalVerts * 3)
         var edgeToVertex = [Int32: Int32]()
@@ -200,6 +217,7 @@ public enum MetalMarchingCubes {
             if let existing = edgeToVertex[edgeId] {
                 weldedFaces[i] = existing
             } else {
+                uniqueEdgeIDs.append(edgeId)
                 edgeToVertex[edgeId] = nextIdx
                 weldedFaces[i] = nextIdx
                 uniqueVerts.append(finalVertsFloats[i * 3])
@@ -212,6 +230,6 @@ public enum MetalMarchingCubes {
         let vertsMLX = MLXArray(uniqueVerts).reshaped([Int(nextIdx), 3])
         let facesMLX = MLXArray(weldedFaces).reshaped([totalTris, 3])
         
-        return (vertsMLX, facesMLX)
+        return IdentifiedMesh(verts: vertsMLX, faces: facesMLX, edgeIDs: MLXArray(uniqueEdgeIDs))
     }
 }

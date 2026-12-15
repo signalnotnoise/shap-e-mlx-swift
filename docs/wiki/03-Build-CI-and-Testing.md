@@ -80,3 +80,13 @@ The documentation checker compares `metadata.swift_tools_version` against the ac
 With MLX Swift 0.33.1, Xcode 27.0 (27A5252f), and Apple Swift 6.4, all 50 macOS Xcode tests passed with zero failures and zero skips. Both tokenizer and full text/image color-test bundles were enabled. The macOS CLI build and all 10 Python tests passed. The preview test compares on/off behavior within this dependency version; it does not prove byte-identical output against 0.31.3.
 
 Generic iOS and visionOS runtime builds also passed with code signing disabled. These are compile checks, not device execution tests.
+
+## Batched slab validation
+
+`BatchedSlabTests.swift#BatchedSlabTests` compares dense CPU extraction with slab depths 1, 4, 8, and 32 on both backends for batch 2 and 4. Analytic fields include a sphere, an exterior-crossing plane, an empty row, and a full row. Tests check exact sample coverage, canonical oriented triangles, topology, coordinates, uneven final slabs, progress, and interruption.
+
+Set `TEST_RUNNER_SHAP_E_SLAB_TEST_BUNDLE` and `TEST_RUNNER_SHAP_E_BPE` to enable real-weight geometry/color comparisons at grid 33 with 1,024-point queries. The opt-in `testExtractionBenchmark` additionally takes `TEST_RUNNER_SHAP_E_SLAB_BENCH_MODE` (`dense` or `slab`), `TEST_RUNNER_SHAP_E_SLAB_BENCH_BATCH` (2 or 4), `TEST_RUNNER_SHAP_E_SLAB_BENCH_METAL` (0 or 1), and `TEST_RUNNER_SHAP_E_SLAB_BENCH_OUT`. Defaults are grid 257, a 16,384-point query budget across the native batch, and slab depth 8. Each run uses independent seeds beginning at 734469, eight diffusion steps, prompt "a red chair", and guidance 15. Use Release configuration with `ENABLE_TESTABILITY=YES` and a fresh test process per mode; extraction timing excludes sampling and projection. MLX peak is reset before extraction; process RSS is sampled every 10 ms during extraction. Saved mesh dumps allow comparisons independent of Metal ordering.
+
+Public extraction strategy tests reject nonpositive slab depths and compare default full-volume extraction with explicit slab streaming for batches of one, two, and four using real weights, both marching-cubes backends, geometry, colors, and monotonic progress.
+
+`BatchedSlabTests.testGenerationStrategiesPreserveFinalAndPreviewMeshes` runs text, MLX-image, and CGImage generation with both public strategies. It checks slab-specific volume progress counts, variation counts, final/preview topology and colors, and preview readability after subsequent extraction and cache clearing. It uses the same opt-in real-weight environment as the renderer comparison.

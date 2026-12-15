@@ -219,6 +219,8 @@ public final class ShapERuntime: @unchecked Sendable {
     /// Generates one mesh from a text prompt.
     ///
     /// `seed` defaults to 0. Call the `batchSize` overload for more than one sample.
+    /// - Parameter meshExtraction: Defaults to full-volume extraction. Slab streaming applies
+    ///   to batches larger than one, including previews; its depth must be positive.
     @concurrent
     public func generate(
         prompt: String,
@@ -228,7 +230,8 @@ public final class ShapERuntime: @unchecked Sendable {
         sigmaMax: Float = 160.0,
         gridSize: Int = 128,
         queryBatchSize: Int = 65536,
-        seed: Int = 0
+        seed: Int = 0,
+        meshExtraction: MeshExtractionStrategy = .fullVolume
     ) async throws -> ShapEMeshResult {
         let meshes = try await generate(
             prompt: prompt,
@@ -242,6 +245,7 @@ public final class ShapERuntime: @unchecked Sendable {
             seed: seed,
             useMetalMarchingCubes: false,
             progressInterval: 0,
+            meshExtraction: meshExtraction,
             progress: nil
         )
         guard let mesh = meshes.first else {
@@ -258,6 +262,8 @@ public final class ShapERuntime: @unchecked Sendable {
     /// - Parameter progressInterval: How often the sampler attaches an unscaled latent
     ///   for intermediate mesh previews. `0` disables partial extraction entirely
     ///   (step progress is still reported). Default `5`.
+    /// - Parameter meshExtraction: Defaults to full-volume extraction. Slab streaming applies
+    ///   to batches larger than one, including previews; its depth must be positive.
     @concurrent
     public func generate(
         prompt: String,
@@ -271,8 +277,10 @@ public final class ShapERuntime: @unchecked Sendable {
         seed: Int = 0,
         useMetalMarchingCubes: Bool = false,
         progressInterval: Int = 5,
+        meshExtraction: MeshExtractionStrategy = .fullVolume,
         progress: ShapEProgressCallback? = nil
     ) async throws -> [ShapEMeshResult] {
+        _ = try meshExtraction.validatedSlabDepth()
         guard batchSize > 0 else { throw ShapERuntimeError.invalidBatchSize(batchSize) }
         let startGenerate = CFAbsoluteTimeGetCurrent()
         ShapELogger.debug("[ShapE] Starting generation for prompt: '\(prompt)'")
@@ -325,7 +333,8 @@ public final class ShapERuntime: @unchecked Sendable {
                             includeVertexColors: true,
                             gridSizeOverride: min(48, gridSize),
                             artifactInfo: ArtifactVersionInfo(artifactVersion: 0, manifestPath: "runtime"),
-                            useMetalMarchingCubes: false
+                            useMetalMarchingCubes: false,
+                            meshExtraction: meshExtraction
                         )
                         let output = meshBatch.meshes.map { ShapEMeshResult(meshResult: $0) }
                         for r in output {
@@ -379,6 +388,7 @@ public final class ShapERuntime: @unchecked Sendable {
             gridSizeOverride: gridSize,
             artifactInfo: ArtifactVersionInfo(artifactVersion: 0, manifestPath: "runtime"),
             useMetalMarchingCubes: useMetalMarchingCubes,
+            meshExtraction: meshExtraction,
             progress: extractProgress
         )
         let extEnd = CFAbsoluteTimeGetCurrent()
@@ -402,6 +412,8 @@ public final class ShapERuntime: @unchecked Sendable {
     }
 
     /// Generates a mesh from a CGImage.
+    /// - Parameter meshExtraction: Defaults to full-volume extraction. Slab streaming applies
+    ///   to batches larger than one, including previews; its depth must be positive.
     @concurrent
     public func generate(
         image: CGImage,
@@ -415,8 +427,10 @@ public final class ShapERuntime: @unchecked Sendable {
         seed: Int = 0,
         useMetalMarchingCubes: Bool = false,
         progressInterval: Int = 5,
+        meshExtraction: MeshExtractionStrategy = .fullVolume,
         progress: ShapEProgressCallback? = nil
     ) async throws -> [ShapEMeshResult] {
+        _ = try meshExtraction.validatedSlabDepth()
         let mlxImage = try ImageProcessor.processCLIPImage(image)
         return try await generate(
             image: mlxImage,
@@ -430,6 +444,7 @@ public final class ShapERuntime: @unchecked Sendable {
             seed: seed,
             useMetalMarchingCubes: useMetalMarchingCubes,
             progressInterval: progressInterval,
+            meshExtraction: meshExtraction,
             progress: progress
         )
     }
@@ -437,6 +452,8 @@ public final class ShapERuntime: @unchecked Sendable {
     /// Generates a mesh from an image.
     ///
     /// - Parameter progressInterval: `0` disables intermediate mesh extracts.
+    /// - Parameter meshExtraction: Defaults to full-volume extraction. Slab streaming applies
+    ///   to batches larger than one, including previews; its depth must be positive.
     @concurrent
     public func generate(
         image: MLXArray, // Expected [1, 224, 224, 3] normalized
@@ -450,8 +467,10 @@ public final class ShapERuntime: @unchecked Sendable {
         seed: Int = 0,
         useMetalMarchingCubes: Bool = false,
         progressInterval: Int = 5,
+        meshExtraction: MeshExtractionStrategy = .fullVolume,
         progress: ShapEProgressCallback? = nil
     ) async throws -> [ShapEMeshResult] {
+        _ = try meshExtraction.validatedSlabDepth()
         guard batchSize > 0 else { throw ShapERuntimeError.invalidBatchSize(batchSize) }
         let startGenerate = CFAbsoluteTimeGetCurrent()
         ShapELogger.debug("[ShapE] Starting image generation...")
@@ -495,7 +514,8 @@ public final class ShapERuntime: @unchecked Sendable {
                             includeVertexColors: true,
                             gridSizeOverride: min(48, gridSize),
                             artifactInfo: ArtifactVersionInfo(artifactVersion: 0, manifestPath: "runtime"),
-                            useMetalMarchingCubes: false
+                            useMetalMarchingCubes: false,
+                            meshExtraction: meshExtraction
                         )
                         let output = meshBatch.meshes.map { ShapEMeshResult(meshResult: $0) }
                         for r in output {
@@ -547,6 +567,7 @@ public final class ShapERuntime: @unchecked Sendable {
             gridSizeOverride: gridSize,
             artifactInfo: ArtifactVersionInfo(artifactVersion: 0, manifestPath: "runtime"),
             useMetalMarchingCubes: useMetalMarchingCubes,
+            meshExtraction: meshExtraction,
             progress: extractProgress
         )
         let extEnd = CFAbsoluteTimeGetCurrent()

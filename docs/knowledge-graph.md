@@ -17,7 +17,7 @@ flowchart TD
   textEnc -->|repeat embedding| samp[KarrasSampler plus Text300MTransformer]
   samp --> latent["latent batch by dLatent"]
   latent --> proj[DecoderParamsProjector]
-  proj -->|one variation at a time| stf[STFMeshRenderer]
+  proj -->|selected full-volume or slab strategy| stf[STFMeshRenderer]
   coords[XYZ coordinates per query chunk] --> stf
   stf --> cpu[MarchingCubes.extract]
   stf --> metal[MetalMarchingCubes]
@@ -63,3 +63,11 @@ The image-parity CLI can isolate downstream sampling with `--image-parity-shared
 In v0.2.1, final text generation wraps the materialized mesh bytes without creating and discarding MLX vertex/face arrays. Image generation and partial previews retain their geometry evaluation.
 
 v0.3.0 requires Swift tools 6.3 and MLX Swift `"0.33.1"..<"0.34.0"`, pinned to 0.33.1. CI verifies the compiler minimum and serializes MLX tests. Earlier benchmark and parity reports retain their original dependency versions.
+
+Opt-in batched slab extraction uses `BatchedSlabMesher.swift#BatchedSlabMesher`, `SlabPlan`, and `SlabMeshAccumulator`. Identified CPU and Metal marching-cubes outputs retain exact edge IDs for stitching; one-item extraction retains the dense path.
+
+See [batched slab validation](validation/2026-12-15-batched-slabs.md) for the real-weight comparison method and limitations.
+
+`STFMeshRenderer.swift#MeshExtractionStrategy` selects `.fullVolume` (default) or `.slabStreaming(depth:)` through all public generation overloads and the renderer.
+
+Slab accumulators release source storage during finalization; renderer geometry slots are consumed as results are packaged. End-to-end strategy tests cover text and both image overloads, including partial previews.

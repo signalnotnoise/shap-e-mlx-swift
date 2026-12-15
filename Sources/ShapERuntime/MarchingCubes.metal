@@ -5,6 +5,8 @@ struct Uniforms {
     uint3 gridSize;
     float3 bboxMin;
     float3 bboxSize;
+    uint3 fullGridSize;
+    uint3 gridOffset;
 };
 
 constant uint3 cornerOffsets[8] = {
@@ -151,10 +153,10 @@ kernel void extractMesh(
             uint3 p1_grid = gid + cornerOffsets[c1];
             uint3 p2_grid = gid + cornerOffsets[c2];
             
-            float3 gridSizeF = float3(uniforms.gridSize.x - 1, uniforms.gridSize.y - 1, uniforms.gridSize.z - 1);
+            float3 gridSizeF = float3(uniforms.fullGridSize.x - 1, uniforms.fullGridSize.y - 1, uniforms.fullGridSize.z - 1);
             
-            float3 p1 = (float3(p1_grid) / gridSizeF) * uniforms.bboxSize + uniforms.bboxMin;
-            float3 p2 = (float3(p2_grid) / gridSizeF) * uniforms.bboxSize + uniforms.bboxMin;
+            float3 p1 = (float3(p1_grid + uniforms.gridOffset) / gridSizeF) * uniforms.bboxSize + uniforms.bboxMin;
+            float3 p2 = (float3(p2_grid + uniforms.gridOffset) / gridSizeF) * uniforms.bboxSize + uniforms.bboxMin;
             
             // Linear interpolate the position based on the exact distance field crossing
             float t_val = s1 / (s1 - s2);

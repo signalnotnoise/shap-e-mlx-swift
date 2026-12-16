@@ -19,7 +19,7 @@ Shapes below are the ones named in source comments and checks.
 - Text300M latent is channel-then-token: `[B, inputChannels, T]`. Output is `[B, outputChannels, T]`, documented as predicted `[eps, var]` (`Text300MTransformer.swift:362-368`).
 - `ImageParity.swift:200-201` says Karras latent storage is token-major `[B, tokens*channels]`, while the shared component input is `[B, channels, tokens]`.
 - Decoder `project` requires rank-2 latent `[B, D]` (`DecoderParamsProjector.swift:179-190`). `D` must be divisible by `latentCtx` from the artifact (`DecoderParamsProjector.swift#DecoderParamsProjector.project`).
-- SDF grids are `[X, Y, Z]` float32, already border-padded. Isosurface level is 0. Output verts are `[V, 3]`, faces `[F, 3]` int32 (`MarchingCubes.swift:18-23`).
+- SDF grids are `[X, Y, Z]` float32, already border-padded. Isosurface level is 0. Output verts are `[V, 3]`, faces `[F, 3]` int32 (`MarchingCubes.swift#MarchingCubes.extract`).
 - `MeshResult.vertices` and `faces` are `RuntimeTensor` values (`RuntimeCoreTypes.swift:56-58`). OBJ export treats vertex floats as triples and face indexes as triples (`MeshExport.swift:26-27`).
 
 `n_ctx` and `d_latent` are integers in the `text300m` family metadata (`RuntimeArtifactBundle.swift:157-158`). Do not hardcode a production latent length in new call sites. The stub comparison table is `Tests/ShapERuntimeTests/Fixtures/README.md:28-35`.
@@ -57,8 +57,8 @@ The M3 Max mesh counts in `README.md:114` are a recorded local A/B, not a unit-t
 
 `ShapECLI` sets `Memory.cacheLimit` to `512 * 1024 * 1024` for the parity dump (`main.swift:266`) and to `768 * 1024 * 1024` for `--ab-mesh` (`main.swift:441`) and image parity (`ImageParity.swift:98`).
 
-Volume queries default to `queryBatchSize` 65536 (`ShapERuntime.swift#ShapERuntime.generate`, `STFMeshRenderer.swift:244`). `generate(prompt:)` without `batchSize` uses CPU marching cubes (`ShapERuntime.swift:243`). The batch overload and the CLI can pass `useMetalMarchingCubes: true`.
+Volume queries default to `queryBatchSize` 65536 (`ShapERuntime.swift#ShapERuntime.generate`, `STFMeshRenderer.swift#STFMeshRenderer.extractMeshes`). `generate(prompt:)` without `batchSize` uses CPU marching cubes (`ShapERuntime.swift:246`). The batch overload and the CLI can pass `useMetalMarchingCubes: true`.
 
-Metal kernels are `countTriangles` and `extractMesh` (`MetalMarchingCubes.swift:49-51`). The library is `Bundle.module` (`MetalMarchingCubes.swift:46`). Both backends read `LookupTable.shared`, which is built from `MC_TABLE` (`MarchingCubes.swift:243`, `MetalMarchingCubes.swift:58`).
+Metal kernels are `countTriangles` and `extractMesh` (`MetalMarchingCubes.swift:51-53`). The library is `Bundle.module` (`MetalMarchingCubes.swift:48`). Both backends read `LookupTable.shared`, which is built from `MC_TABLE` (`MarchingCubes.swift:251`, `MetalMarchingCubes.swift:60`).
 
-Tests that touch MLX pin the default stream to CPU in `setUp` (for example `Text300MTransformerTests.swift#Text300MTransformerTests.setUp`). That does not remove the need for `default.metallib` at process start (`run_tests.sh:3-7`).
+Use `Device.withDefaultDevice(.cpu)` for tests that require CPU execution. Calling `Stream.defaultStream(.cpu)` in isolation only retrieves the stream. That does not remove the need for `default.metallib` at process start (`run_tests.sh:3-7`).

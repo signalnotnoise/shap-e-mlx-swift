@@ -27,6 +27,8 @@ public enum MetalMarchingCubes {
         var gridSize: simd_uint4
         var bboxMin: simd_float4
         var bboxSize: simd_float4
+        var fullGridSize: simd_uint4
+        var gridOffset: simd_uint4
     }
     
     nonisolated(unsafe) private static var device: MTLDevice? = MTLCreateSystemDefaultDevice()
@@ -77,6 +79,23 @@ public enum MetalMarchingCubes {
         bboxMin: MLXArray,
         bboxSize: MLXArray
     ) throws -> (verts: MLXArray, faces: MLXArray) {
+        try throwIfMetalNotPermitted()
+        var accumulator = SlabMeshAccumulator()
+        // Dense inputs may be strided. Slabs already have contiguous host storage.
+        try appendTriangles(sdfFloats: (sdf + Float(0)).asArray(Float.self), shape: sdf.shape,
+            bboxMinF: bboxMin.asArray(Float.self), bboxSizeF: bboxSize.asArray(Float.self),
+            full: sdf.shape, offsetX: 0, check: throwIfMetalNotPermitted, into: &accumulator)
+        try throwIfMetalNotPermitted()
+        let mesh = accumulator.finish(sortedByEdge: false)
+        return (mesh.verts, MLXArray(mesh.faces, [mesh.faces.count / 3, 3]))
+    }
+
+    /// Each group of three vertices is a triangle. Weld directly into the destination
+    /// while the shared Metal buffers are alive, including edges shared by slabs.
+    static func appendTriangles(
+        sdfFloats: [Float], shape: [Int], bboxMinF: [Float], bboxSizeF: [Float],
+        full: [Int], offsetX: Int, check: () throws -> Void, into accumulator: inout SlabMeshAccumulator
+    ) throws {
         try setup()
         guard let device = device, let commandQueue = commandQueue,
               let countPipelineState = countPipelineState,
@@ -86,13 +105,7 @@ public enum MetalMarchingCubes {
             throw MetalMarchingCubesError.deviceNotFound
         }
         
-        // 1. Pull SDF into CPU array and send to Metal
-        // MLX arrays from operations like pad() might not be C-contiguous in memory.
-        // Adding 0.0 forces the allocation of a fresh, densely packed C-contiguous array.
-        let contiguousSDF = sdf + MLXArray(Float(0.0))
-        let sdfFloats = contiguousSDF.asArray(Float.self)
-        
-        let (X, Y, Z) = (sdf.shape[0], sdf.shape[1], sdf.shape[2])
+        let (X, Y, Z) = (shape[0], shape[1], shape[2])
         let expectedSDFCount = X * Y * Z
         guard sdfFloats.count == expectedSDFCount else {
             throw MetalMarchingCubesError.sdfLayoutMismatch(
@@ -104,13 +117,12 @@ public enum MetalMarchingCubes {
             throw MetalMarchingCubesError.bufferAllocationFailed
         }
         
-        let bboxMinF = bboxMin.asArray(Float.self)
-        let bboxSizeF = bboxSize.asArray(Float.self)
-        
         var uniforms = Uniforms(
             gridSize: simd_uint4(UInt32(X), UInt32(Y), UInt32(Z), 0),
             bboxMin: simd_float4(bboxMinF[0], bboxMinF[1], bboxMinF[2], 0),
-            bboxSize: simd_float4(bboxSizeF[0], bboxSizeF[1], bboxSizeF[2], 0)
+            bboxSize: simd_float4(bboxSizeF[0], bboxSizeF[1], bboxSizeF[2], 0),
+            fullGridSize: simd_uint4(UInt32(full[0]), UInt32(full[1]), UInt32(full[2]), 0),
+            gridOffset: simd_uint4(UInt32(offsetX), 0, 0, 0)
         )
         
         let totalVoxels = X * Y * Z
@@ -138,20 +150,21 @@ public enum MetalMarchingCubes {
         countCE.dispatchThreads(gridSize, threadsPerThreadgroup: tgSize)
         countCE.endEncoding()
         
+        try check()
         countCB.commit()
         countCB.waitUntilCompleted()
+        if let error = countCB.error { throw error }
         
         // 3. Read back Atomic Counters
         let totalTris = Int(totalTrianglesBuffer.contents().load(as: UInt32.self))
         if totalTris == 0 {
-            return (MLX.zeros([0, 3], type: Float.self), MLX.zeros([0, 3], type: Int32.self))
+            return
         }
         
         let totalVerts = totalTris * 3
-        // packed_float3 is 12 bytes per vertex. packed_int3 is 12 bytes per face.
+        // packed_float3 is 12 bytes per vertex.
         // edgeIds: one int32 global edge index per unindexed vertex (for topological welding).
         guard let vertsBuffer = device.makeBuffer(length: totalVerts * 12, options: .storageModeShared),
-              let facesBuffer = device.makeBuffer(length: totalTris * 12, options: .storageModeShared),
               let edgeIdsBuffer = device.makeBuffer(length: totalVerts * 4, options: .storageModeShared) else {
             throw MetalMarchingCubesError.bufferAllocationFailed
         }
@@ -165,53 +178,21 @@ public enum MetalMarchingCubes {
         extractCE.setBuffer(mcTableBuffer, offset: 0, index: 2)
         extractCE.setBuffer(voxelOffsetsBuffer, offset: 0, index: 3)
         extractCE.setBuffer(vertsBuffer, offset: 0, index: 4)
-        extractCE.setBuffer(facesBuffer, offset: 0, index: 5)
         extractCE.setBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 6)
         extractCE.setBuffer(edgeIdsBuffer, offset: 0, index: 7)
         extractCE.dispatchThreads(gridSize, threadsPerThreadgroup: tgSize)
         extractCE.endEncoding()
         
+        try check()
         extractCB.commit()
         extractCB.waitUntilCompleted()
+        if let error = extractCB.error { throw error }
         
-        // 5. Read GPU vertex stream + global edge IDs for topological welding
-        let finalVertsFloats = Array(UnsafeBufferPointer(
-            start: vertsBuffer.contents().bindMemory(to: Float.self, capacity: totalVerts * 3),
-            count: totalVerts * 3
-        ))
-        let edgeIds = Array(UnsafeBufferPointer(
-            start: edgeIdsBuffer.contents().bindMemory(to: Int32.self, capacity: totalVerts),
-            count: totalVerts
-        ))
-        
-        // 6. Weld unindexed vertices by shared grid-edge identity (matches CPU MarchingCubes).
-        // Adjacent cubes recompute the same edge independently; welding by edge ID is
-        // topologically correct and immune to float ULP / NaN key issues.
-        var uniqueVerts: [Float] = []
-        uniqueVerts.reserveCapacity(totalVerts * 3)
-        var edgeToVertex = [Int32: Int32]()
-        edgeToVertex.reserveCapacity(totalVerts)
-        
-        var weldedFaces = [Int32](repeating: 0, count: totalTris * 3)
-        var nextIdx: Int32 = 0
-        
-        for i in 0..<totalVerts {
-            let edgeId = edgeIds[i]
-            if let existing = edgeToVertex[edgeId] {
-                weldedFaces[i] = existing
-            } else {
-                edgeToVertex[edgeId] = nextIdx
-                weldedFaces[i] = nextIdx
-                uniqueVerts.append(finalVertsFloats[i * 3])
-                uniqueVerts.append(finalVertsFloats[i * 3 + 1])
-                uniqueVerts.append(finalVertsFloats[i * 3 + 2])
-                nextIdx += 1
-            }
+        withExtendedLifetime((vertsBuffer, edgeIdsBuffer)) {
+            let xyz = vertsBuffer.contents().bindMemory(to: Float.self, capacity: totalVerts * 3)
+            let ids = edgeIdsBuffer.contents().bindMemory(to: Int32.self, capacity: totalVerts)
+            accumulator.appendTriangles(xyz: UnsafeBufferPointer(start: xyz, count: totalVerts * 3),
+                                        ids: UnsafeBufferPointer(start: ids, count: totalVerts))
         }
-        
-        let vertsMLX = MLXArray(uniqueVerts).reshaped([Int(nextIdx), 3])
-        let facesMLX = MLXArray(weldedFaces).reshaped([totalTris, 3])
-        
-        return (vertsMLX, facesMLX)
     }
 }

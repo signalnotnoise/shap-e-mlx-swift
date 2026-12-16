@@ -5,7 +5,7 @@ import UIKit
 #endif
 
 /// IOGPU terminates the process if we `MLX.eval` after the scene backgrounds.
-private func throwIfMetalNotPermitted() throws {
+func throwIfMetalNotPermitted() throws {
     try Task.checkCancellation()
 #if os(iOS) || os(visionOS)
     let state: UIApplication.State
@@ -32,6 +32,25 @@ private func throwIfMetalNotPermitted() throws {
 //   • Swish activation
 //   • NeRSTF forward pass (layers 0-3 dynamic, 4-6 static)
 //   • SDF grid evaluation + border padding + marching cubes
+
+/// Controls field evaluation and geometry extraction independently of the marching-cubes backend.
+/// Single-item requests retain full-volume extraction under either strategy.
+public enum MeshExtractionStrategy: Sendable, Equatable {
+    /// Evaluate one variation's complete field at a time. This is the default.
+    case fullVolume
+    /// Evaluate spatial slabs across all variations. Depth must be positive.
+    /// Applies to both intermediate previews and final extraction for batches larger than one.
+    case slabStreaming(depth: Int = 8)
+
+    func validatedSlabDepth() throws -> Int? {
+        switch self {
+        case .fullVolume: return nil
+        case .slabStreaming(let depth):
+            guard depth > 0 else { throw STFRendererError.invalidSlabDepth(depth) }
+            return depth
+        }
+    }
+}
 
 public final class STFMeshRenderer: @unchecked Sendable {
 
@@ -154,8 +173,7 @@ public final class STFMeshRenderer: @unchecked Sendable {
         guard queryBatchSize > 0 else { throw STFRendererError.invalidQueryBatchSize(queryBatchSize) }
 
         let batchSize = try dynamicBatchSize(dynamicParams)
-        let points = volumeQueryPoints(gridSize: activeGrid) // [G^3, 3]
-        let pointCount = points.shape[0]
+        let pointCount = activeGrid * activeGrid * activeGrid
         let chunkCount = max(1, Int(ceil(Double(pointCount) / Double(max(queryBatchSize, 1)))))
 
         var sdfBatches: [MLXArray] = []
@@ -165,7 +183,8 @@ public final class STFMeshRenderer: @unchecked Sendable {
             let j = min(i + queryBatchSize, pointCount)
             chunkIndex += 1
             try throwIfMetalNotPermitted()
-            var chunk = try signedDistance(positions: points[i..<j], dynamicParams: dynamicParams)
+            let points = volumePointChunk(gridSize: activeGrid, range: i..<j)
+            var chunk = try signedDistance(positions: points, dynamicParams: dynamicParams)
 
             if chunk.ndim == 2 {
                 chunk = chunk.expandedDimensions(axes: [0])
@@ -202,6 +221,7 @@ public final class STFMeshRenderer: @unchecked Sendable {
         guard field.ndim == 3 else {
             throw STFRendererError.invalidPositionsShape(field.shape)
         }
+        try throwIfMetalNotPermitted()
         let padded = MLX.padded(
             field,
             widths: [IntOrPair(1), IntOrPair(1), IntOrPair(1)],
@@ -246,36 +266,74 @@ public final class STFMeshRenderer: @unchecked Sendable {
         gridSizeOverride: Int? = nil,
         artifactInfo: ArtifactVersionInfo = ArtifactVersionInfo(artifactVersion: 1, manifestPath: "stf_renderer"),
         useMetalMarchingCubes: Bool = false,
+        meshExtraction: MeshExtractionStrategy = .fullVolume,
         progress: MeshExtractProgress? = nil
+    ) throws -> MeshBatchResult {
+        try extractMeshes(
+            dynamicParams: dynamicParams, queryBatchSize: queryBatchSize,
+            includeVertexColors: includeVertexColors, gridSizeOverride: gridSizeOverride,
+            artifactInfo: artifactInfo, useMetalMarchingCubes: useMetalMarchingCubes,
+            progress: progress, slabDepth: meshExtraction.validatedSlabDepth())
+    }
+
+    /// Internal depth override and dense reference path for equivalence tests/benchmarks.
+    func extractMeshes(
+        dynamicParams: [String: MLXArray], queryBatchSize: Int,
+        includeVertexColors: Bool, gridSizeOverride: Int?,
+        artifactInfo: ArtifactVersionInfo = ArtifactVersionInfo(artifactVersion: 1, manifestPath: "stf_renderer"),
+        useMetalMarchingCubes: Bool = false, progress: MeshExtractProgress? = nil,
+        slabDepth: Int?
     ) throws -> MeshBatchResult {
         let activeGrid = gridSizeOverride ?? gridSize
         guard activeGrid >= 2 else { throw STFRendererError.invalidGridSize(activeGrid) }
         guard queryBatchSize > 0 else { throw STFRendererError.invalidQueryBatchSize(queryBatchSize) }
 
-        let (fields, batchSize) = try extractSDFFields(
-            dynamicParams: dynamicParams,
-            queryBatchSize: queryBatchSize,
-            gridSizeOverride: gridSizeOverride,
-            progress: progress
-        )
-
+        let batchSize = try dynamicBatchSize(dynamicParams)
+        var streamed: [(verts: MLXArray, faces: [Int32])]
+        if batchSize > 1, let depth = slabDepth {
+            streamed = try BatchedSlabMesher.extract(
+                grid: activeGrid, batchSize: batchSize, depth: min(depth, activeGrid + 1),
+                // Preserve the old per-query activation budget across the native batch.
+                queryBatchSize: max(1, queryBatchSize / batchSize),
+                bboxMin: bboxMin, bboxSize: bboxMax - bboxMin,
+                useMetal: useMetalMarchingCubes, check: throwIfMetalNotPermitted,
+                evaluate: { range in
+                    let points = self.volumePointChunk(gridSize: activeGrid, range: range)
+                    return try self.signedDistance(positions: points, dynamicParams: dynamicParams)
+                }, progress: progress)
+            // Pop in original variation order, releasing each MLX source after packaging.
+            streamed.reverse()
+        } else { streamed = [] }
         var meshes: [MeshResult] = []
-
         for b in 0..<batchSize {
-            progress?("meshing", b + 1, max(batchSize, 1))
-
-            let (verts, faces) = try meshFromSDFField(
-                field: fields[b],
-                useMetalMarchingCubes: useMetalMarchingCubes
-            )
-            guard faces.shape[0] > 0 else {
+            try throwIfMetalNotPermitted()
+            let paramsI = batchSize == 1 ? dynamicParams : dynamicParams.mapValues { $0[b..<(b + 1)] }
+            // Keep volume progress cumulative. Only the final row may advance
+            // monotonic clients to the terminal meshing and color phases.
+            let finalProgress = b == batchSize - 1 ? progress : nil
+            let volumeProgress: MeshExtractProgress? = progress.map { report in
+                { phase, step, total in report(phase, b * total + step, batchSize * total) }
+            }
+            let verts: MLXArray
+            let fi: [Int32]
+            if let row = streamed.popLast() {
+                (verts, fi) = row
+            } else {
+                let row = try meshRow(
+                    paramsI, queryBatchSize: queryBatchSize, grid: activeGrid,
+                    useMetal: useMetalMarchingCubes, volumeProgress: volumeProgress,
+                    beforeMeshing: { finalProgress?("meshing", batchSize, batchSize) }
+                )
+                verts = row.0
+                fi = row.1.asType(.int32).asArray(Int32.self)
+            }
+            guard !fi.isEmpty else {
                 meshes.append(try emptyMeshResult(artifactInfo: artifactInfo))
                 continue
             }
 
             var vertChannels: [String: RuntimeTensor]? = nil
             if includeVertexColors && verts.shape[0] > 0 {
-                let paramsI = dynamicParams.mapValues { $0[b..<(b+1)] }
                 ShapELogger.debug("[Debug] extractMeshes: evaluating texture for \(verts.shape[0]) vertices in chunks of \(queryBatchSize)")
                 
                 let vertCount = verts.shape[0]
@@ -289,7 +347,7 @@ public final class STFMeshRenderer: @unchecked Sendable {
                     try throwIfMetalNotPermitted()
                     let chunk = try textureChannels(positions: verts[i..<j], dynamicParams: paramsI)
                     MLX.eval(chunk)
-                    progress?("colors", colorChunkIndex, colorChunkCount)
+                    finalProgress?("colors", colorChunkIndex, colorChunkCount)
                     chunks.append(chunk)
                     //TODO: really investigate Memory.clearCache()
                     i = j
@@ -322,10 +380,9 @@ public final class STFMeshRenderer: @unchecked Sendable {
             }
 
             let vf  = verts.asType(.float32).asArray(Float.self)
-            let fi  = faces.asType(.int32).asArray(Int32.self)
             let vT  = try RuntimeTensor(name: "verts", shape: verts.shape, dataType: .float32,
                                         data: vf.withUnsafeBufferPointer { Data(buffer: $0) })
-            let fT  = try RuntimeTensor(name: "faces", shape: faces.shape, dataType: .int32,
+            let fT  = try RuntimeTensor(name: "faces", shape: [fi.count / 3, 3], dataType: .int32,
                                         data: fi.withUnsafeBufferPointer { Data(buffer: $0) })
 
             let bboxMinF = bboxMin.asArray(Float.self)
@@ -344,6 +401,19 @@ public final class STFMeshRenderer: @unchecked Sendable {
         let bboxMaxF = bboxMax.asArray(Float.self)
         let bbox = BoundingBox(minCorner: bboxMinF, maxCorner: bboxMaxF)
         return MeshBatchResult(meshes: meshes, bbox: bbox, timings: [:], artifactInfo: artifactInfo)
+    }
+
+    /// Scope the dense field to one row and release it before vertex coloring.
+    private func meshRow(
+        _ params: [String: MLXArray], queryBatchSize: Int, grid: Int,
+        useMetal: Bool, volumeProgress: MeshExtractProgress?, beforeMeshing: () -> Void
+    ) throws -> (MLXArray, MLXArray) {
+        let (fields, _) = try extractSDFFields(
+            dynamicParams: params, queryBatchSize: queryBatchSize,
+            gridSizeOverride: grid, progress: volumeProgress
+        )
+        beforeMeshing()
+        return try meshFromSDFField(field: fields[0], useMetalMarchingCubes: useMetal)
     }
 
     // MARK: - NeRSTF forward pass
@@ -464,10 +534,15 @@ public final class STFMeshRenderer: @unchecked Sendable {
         defer { volumeCacheLock.unlock() }
         if let cached = volumePointsCache[G] { return cached }
 
-        
+        let points = volumePointChunk(gridSize: G, range: 0..<(G * G * G))
+        volumePointsCache[G] = points
+        return points
+    }
+
+    /// Decode absolute linear indices so partial chunks preserve the dense grid's XYZ order.
+    func volumePointChunk(gridSize G: Int, range: Range<Int>) -> MLXArray {
         let squared = G * G
-        let total =  squared * G
-        let indices = MLX.arange(total, dtype: .int32)
+        let indices = MLX.arange(range.lowerBound, range.upperBound, dtype: .int32)
 
         let zs = (indices % G).asType(.float32)
         let ys = (indices.floorDivide(G) % G).asType(.float32)
@@ -476,10 +551,7 @@ public final class STFMeshRenderer: @unchecked Sendable {
         let grid = MLX.stacked([xs, ys, zs], axis: 1)
 
         let scale = (bboxMax - bboxMin)/MLXArray(Float(G - 1))
-        let pts = grid  * scale + bboxMin
-
-        volumePointsCache[G] = pts
-        return pts
+        return grid * scale + bboxMin
     }
 
     // MARK: - Utilities
@@ -513,6 +585,7 @@ public enum STFRendererError: Error, LocalizedError {
     case missingDynamicWeight(layerIndex: Int)
     case invalidGridSize(Int)
     case invalidQueryBatchSize(Int)
+    case invalidSlabDepth(Int)
     case unexpectedBatchSize(Int)
     case batchMismatch(posBatch: Int, paramsBatch: Int)
     case invalidPositionsShape([Int])
@@ -524,6 +597,7 @@ public enum STFRendererError: Error, LocalizedError {
         case let .missingStaticBias(i):     return "STFMeshRenderer: missing static bias for layer \(i)."
         case let .missingDynamicWeight(i):  return "STFMeshRenderer: missing 'nerstf.mlp.\(i).weight'."
         case let .invalidGridSize(g):       return "STFMeshRenderer: gridSize must be ≥ 2, got \(g)."
+        case let .invalidSlabDepth(n): return "STFMeshRenderer: slab depth must be > 0, got \(n)."
         case let .invalidQueryBatchSize(n): return "STFMeshRenderer: queryBatchSize must be > 0, got \(n)."
         case let .unexpectedBatchSize(b):   return "STFMeshRenderer: extractMesh needs B=1, got \(b)."
         case let .batchMismatch(p, d):      return "STFMeshRenderer: positions batch \(p) ≠ params batch \(d)."

@@ -5,6 +5,8 @@ struct Uniforms {
     uint3 gridSize;
     float3 bboxMin;
     float3 bboxSize;
+    uint3 fullGridSize;
+    uint3 gridOffset;
 };
 
 constant uint3 cornerOffsets[8] = {
@@ -106,7 +108,6 @@ kernel void extractMesh(
     device const int* mcTable [[buffer(2)]], // 256 * 15 flat array
     device const uint* voxelOffsets [[buffer(3)]],
     device packed_float3* outVertices [[buffer(4)]],
-    device packed_int3* outFaces [[buffer(5)]],
     constant Uniforms& uniforms [[buffer(6)]],
     device int* outEdgeIds [[buffer(7)]], // global flat edge index per unindexed vertex
     uint3 gid [[thread_position_in_grid]]
@@ -136,7 +137,6 @@ kernel void extractMesh(
     int tris = numTrisTable[mask];
     
     for (int t = 0; t < tris; t++) {
-        int3 face;
         for (int v = 0; v < 3; v++) {
             // Read which edge of the cube this vertex lies on
             int edgeIdx = mcTable[mask * 15 + t * 3 + v];
@@ -151,10 +151,10 @@ kernel void extractMesh(
             uint3 p1_grid = gid + cornerOffsets[c1];
             uint3 p2_grid = gid + cornerOffsets[c2];
             
-            float3 gridSizeF = float3(uniforms.gridSize.x - 1, uniforms.gridSize.y - 1, uniforms.gridSize.z - 1);
+            float3 gridSizeF = float3(uniforms.fullGridSize.x - 1, uniforms.fullGridSize.y - 1, uniforms.fullGridSize.z - 1);
             
-            float3 p1 = (float3(p1_grid) / gridSizeF) * uniforms.bboxSize + uniforms.bboxMin;
-            float3 p2 = (float3(p2_grid) / gridSizeF) * uniforms.bboxSize + uniforms.bboxMin;
+            float3 p1 = (float3(p1_grid + uniforms.gridOffset) / gridSizeF) * uniforms.bboxSize + uniforms.bboxMin;
+            float3 p2 = (float3(p2_grid + uniforms.gridOffset) / gridSizeF) * uniforms.bboxSize + uniforms.bboxMin;
             
             // Linear interpolate the position based on the exact distance field crossing
             float t_val = s1 / (s1 - s2);
@@ -166,10 +166,8 @@ kernel void extractMesh(
             // Unindexed triangle stream; host welds by outEdgeIds (shared grid-edge identity).
             uint globalVertIdx = (offset + t) * 3 + v;
             outVertices[globalVertIdx] = vertPos;
-            outEdgeIds[globalVertIdx] = flatEdgeIndex(gid, edgeIdx, uniforms.gridSize);
-            face[v] = globalVertIdx;
+            outEdgeIds[globalVertIdx] = flatEdgeIndex(gid + uniforms.gridOffset, edgeIdx, uniforms.fullGridSize);
         }
         
-        outFaces[offset + t] = face;
     }
 }

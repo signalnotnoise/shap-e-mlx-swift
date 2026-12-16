@@ -13,12 +13,12 @@ Shaded preview of the Metal mesh from the run in [Tested on](#tested-on). The OB
 
 ## Install
 
-This package is tagged v0.3.0, so the snippet uses that version. Swift 6.3 or newer is required; MLX Swift is constrained to `"0.33.1"..<"0.34.0"`.
+[v0.4.0](https://github.com/signalnotnoise/shap-e-mlx-swift/releases/tag/v0.4.0) requires Swift 6.3 or newer and MLX Swift `"0.33.1"..<"0.34.0"`.
 
 ```swift
 // Package.swift
 dependencies: [
-    .package(url: "https://github.com/signalnotnoise/shap-e-mlx-swift.git", from: "0.3.0"),
+    .package(url: "https://github.com/signalnotnoise/shap-e-mlx-swift.git", from: "0.4.0"),
 ],
 targets: [
     .target(
@@ -50,6 +50,25 @@ let faces = try mesh.facesArray()       // [Int32], length F * 3
 ```
 
 `generate(prompt:)` returns one `ShapEMeshResult`. The `batchSize` overload returns `[ShapEMeshResult]`. `generate(image:)` takes a `CGImage` or an `MLXArray` and returns `[ShapEMeshResult]`. Text weights load in `init`. Image weights (`clip_vision` and `image300m`) load on the first image call.
+
+### Generate multiple variations
+
+For text or image batches, use `.slabStreaming()` to evaluate one section of the grid across all variations at a time. Each variation has its own field and mesh. The following call returns four meshes in seed order, starting at seed 7.
+
+```swift
+let meshes = try await runtime.generate(
+    prompt: "a red chair",
+    batchSize: 4,
+    seed: 7,
+    meshExtraction: .slabStreaming()
+)
+```
+
+The default `.fullVolume` processes one complete field per variation in sequence. Slab streaming bounds temporary field storage for previews and final meshes. It still samples the entire grid. The default slab depth is eight grid cells. Use `.slabStreaming(depth: 4)` for thinner slabs. Depth must be positive. Single-item requests always use full-volume extraction.
+
+See the [benchmark results](docs/validation/2026-12-15-batched-slabs.md) for timing, peak MLX allocation and process memory measurements.
+
+### Command line
 
 `ShapECLI` is a separate executable for local parity dumps and a CPU-versus-Metal mesh comparison. When `--bpe` is omitted, it uses `bpe_simple_vocab_16e6.txt.gz` in the bundle directory, next to `manifest.json`. Pass `--bpe` to choose a different file. That path wins when the file exists.
 
@@ -117,10 +136,10 @@ The picture at the top is a 768 by 768 shaded render of that Metal OBJ. The file
 
 ## Limitations
 
-- Mesh generation quality, Torch parity, and CPU-versus-Metal mesh checks need the downloaded weights. They are not part of the unit tests or CI. `ShapECLI --parity` and `--image-parity` also expect reference files (for example `case.json` and `python_*.npy`) that are not in this repository.
+- Synthetic tests compare CPU and Metal extraction without downloaded weights. End-to-end mesh comparisons, generation quality checks and Torch parity require the real weights. `ShapECLI --parity` and `--image-parity` also expect reference files (for example `case.json` and `python_*.npy`) that are not in this repository.
 - The stub fixture has no `clip_vision` or `image300m` tensors, so it cannot exercise image generation.
-- iOS and visionOS are declared and are not built here. `.spi.yml` asks the Swift Package Index to build those Apple platforms and to generate documentation for `ShapERuntime`. This CI workflow does not generate documentation, and there is no checked-in DocC catalog.
-- The package is tagged v0.3.0 and is listed on the Swift Package Index: https://swiftpackageindex.com/signalnotnoise/shap-e-mlx-swift
+- CI runs on macOS. Local iOS and visionOS builds passed for v0.4.0. Background and resume behavior remains unverified on physical devices. `.spi.yml` asks the Swift Package Index to build those Apple platforms and to generate documentation for `ShapERuntime`. This CI workflow does not generate documentation, and there is no checked-in DocC catalog.
+- The package is tagged v0.4.0 and is listed on the Swift Package Index: https://swiftpackageindex.com/signalnotnoise/shap-e-mlx-swift
 
 ## Attribution
 

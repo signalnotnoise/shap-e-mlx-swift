@@ -8,7 +8,7 @@ Invariants for this package. Generic Swift style is not restated here.
 
 The dependency is `https://github.com/ml-explore/mlx-swift` `"0.33.1"..<"0.34.0"` (`Package.swift:22`). MLX Swift 0.33.1 requires Swift tools 6.3. Keep the upper bound below the next minor release until it has been validated.
 
-`Package.resolved:4-11` pins mlx-swift `0.33.1` at revision `4838dd67987ffb10bfa75005cdf5f8766171d3e8`. The older M3 Max CLI measurement in `README.md:103` used 0.31.3 and is historical. Update the lockfile with any dependency-range change.
+`Package.resolved:4-11` pins mlx-swift `0.33.1` at revision `4838dd67987ffb10bfa75005cdf5f8766171d3e8`. The older M3 Max CLI measurement in `README.md:122` used 0.31.3 and is historical. Update the lockfile with any dependency-range change.
 
 ## Tensor layout
 
@@ -28,7 +28,7 @@ Shapes below are the ones named in source comments and checks.
 
 No trained weights are committed. `.gitignore` ignores `runtime_bundle/`. The checked-in tensors are the random stub under `Tests/ShapERuntimeTests/Fixtures/runtime_bundle_stub/`.
 
-The download pin in `scripts/fetch_weights.py:31-32` is repo `signalNotNoise/shap-e-mlx`, revision `d71f70a09b9c03535188d006a719edda5c19a6eb`. `README.md:101` says Hub tag `v0.1.0` resolves to that commit and that one local run verified 1,102 checksummed files. This file does not restate a byte size beyond the fixture README's "5.143 GB" label (`Fixtures/README.md:33`).
+The download pin in `scripts/fetch_weights.py:31-32` is repo `signalNotNoise/shap-e-mlx`, revision `d71f70a09b9c03535188d006a719edda5c19a6eb`. `README.md:120` says Hub tag `v0.1.0` resolves to that commit and that one local run verified 1,102 checksummed files. This file does not restate a byte size beyond the fixture README's "5.143 GB" label (`Fixtures/README.md:33`).
 
 Checksum lines are 64 hex characters, two spaces, then a relative path (`fetch_weights.py:64-76`). `verify_checksums` (`fetch_weights.py:180-218`):
 
@@ -49,9 +49,9 @@ Bundle discovery looks for `manifest.json` (`main.swift#resolveBundle`).
 
 ## Parity
 
-`ShapECLI --parity` and `--image-parity` write `.npy` dumps (`main.swift#runParityDump`, `ImageParity.swift:90`). `README.md:120` says those modes expect reference files such as `case.json` and `python_*.npy`, and those files are not in this repository. Do not claim a numeric correlation from a run that is not recorded here.
+`ShapECLI --parity` and `--image-parity` write `.npy` dumps (`main.swift#runParityDump`, `ImageParity.swift:90`). `README.md:139` says those modes expect reference files such as `case.json` and `python_*.npy`, and those files are not in this repository. Do not claim a numeric correlation from a run that is not recorded here.
 
-The M3 Max mesh counts in `README.md:114` are a recorded local A/B, not a unit-test assertion.
+The M3 Max mesh counts in `README.md:133` are a recorded local A/B, not a unit-test assertion.
 
 ## Memory and Metal
 

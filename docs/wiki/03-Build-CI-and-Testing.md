@@ -61,7 +61,7 @@ To run the optional preview color comparison, set `TEST_RUNNER_SHAP_E_COLOR_TEST
 
 The tokenizer test file reads `SHAP_E_BPE` and `SHAP_E_BUNDLE`, not the prefixed names.
 
-`README.md:99` records one local macOS run of this scheme: 40 tests, 0 failures, then the three tokenizer tests passed once the vocabulary file was present. That run is not the GitHub Actions log.
+`README.md:118` records one local macOS run of this scheme: 40 tests, 0 failures, then the three tokenizer tests passed once the vocabulary file was present. That run is not the GitHub Actions log.
 
 `MLXRuntimeTensorTests` checks noncontiguous snapshots, exact Int64 Codable round trips, invalid decoded byte counts, and unsupported snapshot dtypes (`MLXRuntimeTensorTests.swift#MLXRuntimeTensorTests`). Transformer forward tests take context and latent metadata from their fixture artifacts rather than placeholder values (`Text300MTransformerTests.swift#Text300MTransformerTests`).
 

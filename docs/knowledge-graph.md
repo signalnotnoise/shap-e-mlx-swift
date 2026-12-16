@@ -4,7 +4,7 @@ Verified source commit: `7ed124d1a9b408a84d3b96f0df66c53dd48b3de6` on `main`.
 
 That SHA is the commit recorded when the graph was measured. `scripts/verify_docs.py` does not ask git whether this commit is an ancestor of `HEAD`. It checks the cited lines in the working tree.
 
-Package release: `v0.3.0`. See [artifact ownership migration](wiki/02-Weights-and-Bundle.md) for source-breaking changes.
+[v0.4.0](https://github.com/signalnotnoise/shap-e-mlx-swift/releases/tag/v0.4.0) adds opt-in slab streaming for batches. See [artifact ownership migration](wiki/02-Weights-and-Bundle.md) for source-breaking changes.
 
 Machine-readable index: [knowledge-graph.json](knowledge-graph.json).
 
@@ -62,7 +62,7 @@ The image-parity CLI can isolate downstream sampling with `--image-parity-shared
 
 In v0.2.1, final text generation wraps the materialized mesh bytes without creating and discarding MLX vertex/face arrays. Image generation and partial previews retain their geometry evaluation.
 
-v0.3.0 requires Swift tools 6.3 and MLX Swift `"0.33.1"..<"0.34.0"`, pinned to 0.33.1. CI verifies the compiler minimum and serializes MLX tests. Earlier benchmark and parity reports retain their original dependency versions.
+v0.4.0 requires Swift tools 6.3 and MLX Swift `"0.33.1"..<"0.34.0"`, pinned to 0.33.1. CI verifies the compiler minimum and serializes MLX tests. Earlier benchmark and parity reports retain their original dependency versions.
 
 Opt-in batched slab extraction uses `BatchedSlabMesher.swift#BatchedSlabMesher`, `SlabPlan`, and `SlabMeshAccumulator`. CPU edge IDs are translated to full-grid IDs and Metal emits full-grid IDs directly into the shared vertex stream. Both paths stitch by exact edge identity; one-item extraction retains the dense path.
 

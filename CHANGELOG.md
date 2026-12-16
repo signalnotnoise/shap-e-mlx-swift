@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased
+## [v0.4.0](https://github.com/signalnotnoise/shap-e-mlx-swift/releases/tag/v0.4.0) — 2026-12-16
+
+- Added opt-in `.slabStreaming(depth: 8)` for text and image batches, including previews. Single meshes and existing calls use `.fullVolume`.
+- Reuse CLIP embeddings across variations and generate query coordinates in chunks. Full-volume extraction now processes one variation at a time after batched projection.
+- Stitch slab boundaries by global grid-edge ID and consume Metal triangle buffers directly. Both extraction strategies check cancellation and foreground state before each Metal submission.
+- Added CPU and Metal parity tests and [grid-257 benchmarks](docs/validation/2026-12-15-batched-slabs.md). Slabs reduced peak MLX allocation in the measured runs. Process memory varied.
+
+## Initial package history
 
 - Install docs use `.package(..., from: "0.1.0")`. The package is tagged v0.1.0.
 - Package copyright line is Copyright (c) 2026 Ismael Alex Otero. signalnotnoise is credited as the project maintainer in the README.

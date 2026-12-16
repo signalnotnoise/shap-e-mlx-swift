@@ -64,7 +64,7 @@ In v0.2.1, final text generation wraps the materialized mesh bytes without creat
 
 v0.3.0 requires Swift tools 6.3 and MLX Swift `"0.33.1"..<"0.34.0"`, pinned to 0.33.1. CI verifies the compiler minimum and serializes MLX tests. Earlier benchmark and parity reports retain their original dependency versions.
 
-Opt-in batched slab extraction uses `BatchedSlabMesher.swift#BatchedSlabMesher`, `SlabPlan`, and `SlabMeshAccumulator`. Identified CPU and Metal marching-cubes outputs retain exact edge IDs for stitching; one-item extraction retains the dense path.
+Opt-in batched slab extraction uses `BatchedSlabMesher.swift#BatchedSlabMesher`, `SlabPlan`, and `SlabMeshAccumulator`. CPU edge IDs are translated to full-grid IDs and Metal emits full-grid IDs directly into the shared vertex stream. Both paths stitch by exact edge identity; one-item extraction retains the dense path.
 
 See [batched slab validation](validation/2026-12-15-batched-slabs.md) for the real-weight comparison method and limitations.
 

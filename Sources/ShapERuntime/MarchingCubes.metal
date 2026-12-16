@@ -108,7 +108,6 @@ kernel void extractMesh(
     device const int* mcTable [[buffer(2)]], // 256 * 15 flat array
     device const uint* voxelOffsets [[buffer(3)]],
     device packed_float3* outVertices [[buffer(4)]],
-    device packed_int3* outFaces [[buffer(5)]],
     constant Uniforms& uniforms [[buffer(6)]],
     device int* outEdgeIds [[buffer(7)]], // global flat edge index per unindexed vertex
     uint3 gid [[thread_position_in_grid]]
@@ -138,7 +137,6 @@ kernel void extractMesh(
     int tris = numTrisTable[mask];
     
     for (int t = 0; t < tris; t++) {
-        int3 face;
         for (int v = 0; v < 3; v++) {
             // Read which edge of the cube this vertex lies on
             int edgeIdx = mcTable[mask * 15 + t * 3 + v];
@@ -168,10 +166,8 @@ kernel void extractMesh(
             // Unindexed triangle stream; host welds by outEdgeIds (shared grid-edge identity).
             uint globalVertIdx = (offset + t) * 3 + v;
             outVertices[globalVertIdx] = vertPos;
-            outEdgeIds[globalVertIdx] = flatEdgeIndex(gid, edgeIdx, uniforms.gridSize);
-            face[v] = globalVertIdx;
+            outEdgeIds[globalVertIdx] = flatEdgeIndex(gid + uniforms.gridOffset, edgeIdx, uniforms.fullGridSize);
         }
         
-        outFaces[offset + t] = face;
     }
 }

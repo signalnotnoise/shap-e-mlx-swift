@@ -221,9 +221,6 @@ public enum MarchingCubes {
         return out[0..<numSelected]
     }
 
-    private static func emptyMesh() -> (MLXArray, MLXArray) {
-        (MLX.zeros([0, 3], type: Float.self), MLX.zeros([0, 3], type: Int32.self))
-    }
 }
 
 // MARK: - MC Lookup Table

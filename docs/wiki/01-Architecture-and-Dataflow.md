@@ -26,7 +26,7 @@ CPU: `MarchingCubes.extract` (`MarchingCubes.swift#MarchingCubes.extract`). The 
 
 The 256-case table is `MC_TABLE` (`MCTable.swift#MC_TABLE`). `LookupTable` maps each consecutive corner pair to one edge ID in either orientation, then stores three IDs per triangle and a validity mask (`MarchingCubes.swift#LookupTable`).
 
-Metal: `MetalMarchingCubes` loads `countTriangles` and `extractMesh` from `Bundle.module` (`MetalMarchingCubes.swift:48-53`) and uploads `LookupTable.shared` (`MetalMarchingCubes.swift:60-61`). Kernels read `numTrisTable` (`Sources/ShapERuntime/MarchingCubes.metal:67-68`).
+Metal: `MetalMarchingCubes` loads `countTriangles` and `extractMesh` from `Bundle.module` (`MetalMarchingCubes.swift:48-53`) and uploads `LookupTable.shared` (`MetalMarchingCubes.swift:60-61`). The second pass writes consecutive vertex triples and full-grid edge IDs. The host consumes the shared buffers directly and welds each vertex into the destination mesh. Kernels read `numTrisTable` (`Sources/ShapERuntime/MarchingCubes.metal:67-68`).
 
 `MeshExport.writeOBJ` writes `v x y z` or `v x y z r g b`, and 1-based `f` records (`MeshExport.swift#MeshExport.writeOBJ`). `MeshTopology` reports boundary and non-manifold edges (`MeshTopology.swift:22-112`). The CLI A/B path calls both backends from `runMeshAB` (`main.swift#runMeshAB`).
 

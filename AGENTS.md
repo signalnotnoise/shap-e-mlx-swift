@@ -14,10 +14,12 @@ Platforms in `Package.swift:6-9`: macOS 14, iOS 17, visionOS 1. CI builds and te
 Public entry points, `Sources/ShapERuntime/ShapERuntime.swift`:
 
 - `init(modelBundleURL:bpeVocabularyURL:)` at `ShapERuntime.swift:118`.
-- `generate(prompt:guidanceScale:numInferenceSteps:sigmaMin:sigmaMax:gridSize:queryBatchSize:seed:)` at `ShapERuntime.swift#ShapERuntime.generate` returns one `ShapEMeshResult`. Defaults include `guidanceScale` 15, `numInferenceSteps` 64, `gridSize` 128, `queryBatchSize` 65536, `seed` 0. This overload forces CPU marching cubes (`useMetalMarchingCubes: false` at `ShapERuntime.swift:246`).
+- `generate(prompt:guidanceScale:numInferenceSteps:sigmaMin:sigmaMax:gridSize:queryBatchSize:seed:meshExtraction:)` at `ShapERuntime.swift#ShapERuntime.generate` returns one `ShapEMeshResult`. Defaults include `guidanceScale` 15, `numInferenceSteps` 64, `gridSize` 128, `queryBatchSize` 65536, `seed` 0. This overload forces CPU marching cubes (`useMetalMarchingCubes: false` at `ShapERuntime.swift:246`).
 - `generate(prompt:batchSize:...)` at `ShapERuntime.swift#ShapERuntime.generate` returns `[ShapEMeshResult]`.
 - `generate(image: CGImage, ...)` at `ShapERuntime.swift#ShapERuntime.generate` returns `[ShapEMeshResult]`. Image guidance default is 3.
 - `generate(image: MLXArray, ...)` at `ShapERuntime.swift#ShapERuntime.generate`. The comment on that line says the array is expected `[1, 224, 224, 3]` normalized.
+
+All generation overloads accept `meshExtraction: MeshExtractionStrategy = .fullVolume`. For multiple variations, `.slabStreaming(depth: 8)` enables shared spatial queries for partial and final meshes. The marching-cubes backend remains independently selectable.
 
 `ShapEMeshResult.verticesArray()` is `[Float]` of length `V * 3`. `facesArray()` is `[Int32]` of length `F * 3` (`ShapERuntime.swift#ShapEMeshResult.verticesArray`, `ShapERuntime.swift#ShapEMeshResult.facesArray`). The accessors read tensor bytes directly instead of `MLXArray.asArray`.
 

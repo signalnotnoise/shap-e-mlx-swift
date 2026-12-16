@@ -2,6 +2,7 @@ import Foundation
 import CoreGraphics
 import Darwin
 import MLX
+import Metal
 import XCTest
 @testable import ShapERuntime
 
@@ -19,6 +20,62 @@ final class BatchedSlabTests: XCTestCase {
         }
     }
 
+    func testRendererStrategiesWithoutModelBundle() throws {
+        try Device.withDefaultDevice(.cpu) {
+            func tensor(_ values: [Float], _ shape: [Int]) throws -> RuntimeTensor {
+                try RuntimeTensor(name: "synthetic", shape: shape, dataType: .float32,
+                                  data: values.withUnsafeBufferPointer { Data(buffer: $0) })
+            }
+            // Route only X through a width-one network. The two rows have
+            // opposite signs, so a swapped variation or a broadcast is visible.
+            let weights = try [
+                4: tensor([1] + Array(repeating: 0, count: 51), [1,52]),
+                5: tensor([1], [1,1]),
+                6: tensor([1,0,1,1,1], [5,1])
+            ]
+            let zero = try tensor([0], [1])
+            var biases = Dictionary(uniqueKeysWithValues: (0..<6).map { ($0, zero) })
+            biases[6] = try tensor([0,0,0,0,0], [5])
+            let renderer = try STFMeshRenderer(artifact: RendererArtifact(
+                gridSize: 6, bboxMin: tensor([-1,-1,-1], [3]), bboxMax: tensor([1,1,1], [3]),
+                staticWeights: weights, staticBiases: biases, separateCoarseChannels: false))
+            var x = [Float](repeating: 0, count: 93 * 2)
+            x[0] = 1
+            x[93] = -1
+            var params = ["nerstf.mlp.0.weight": MLXArray(x, [2,1,93])]
+            for i in 1...3 { params["nerstf.mlp.\(i).weight"] = MLX.ones([2,1,1]) }
+            XCTAssertThrowsError(try renderer.extractMeshes(dynamicParams: params,
+                meshExtraction: .slabStreaming(depth: 0))) { error in
+                guard case STFRendererError.invalidSlabDepth(0) = error else {
+                    return XCTFail("Unexpected error: \(error)")
+                }
+            }
+            let dense = try renderer.extractMeshes(dynamicParams: params, queryBatchSize: 64,
+                includeVertexColors: true).meshes
+            XCTAssertEqual(dense.count, 2)
+            XCTAssertNotEqual(dense[0].vertices.data, dense[1].vertices.data)
+            for (depth, expected) in [(2, 9), (Int.max, 7)] {
+                var volume: [Int] = []
+                let rows = try renderer.extractMeshes(dynamicParams: params, queryBatchSize: 64,
+                    includeVertexColors: true, meshExtraction: .slabStreaming(depth: depth)) { phase, step, total in
+                        if phase == "volume" {
+                            XCTAssertEqual(total, expected)
+                            volume.append(step)
+                        }
+                    }.meshes
+                XCTAssertEqual(volume, Array(1...expected))
+                XCTAssertEqual(rows.count, dense.count)
+                for (row, reference) in zip(rows, dense) {
+                    XCTAssertGreaterThan(row.faces.elementCount, 0)
+                    XCTAssertEqual(row.vertices, reference.vertices)
+                    XCTAssertEqual(Self.triangles(try row.faces.int32Values()),
+                                   Self.triangles(try reference.faces.int32Values()))
+                    XCTAssertEqual(row.vertexChannels, reference.vertexChannels)
+                }
+            }
+        }
+    }
+
     /// Canonicalize triangle order and cyclic rotation, preserving winding and duplicates.
     static func triangles(_ faces: [Int32]) -> [[Int32]] {
         stride(from: 0, to: faces.count, by: 3).map { i in
@@ -29,7 +86,16 @@ final class BatchedSlabTests: XCTestCase {
     }
 
     func testAnalyticSlabsMatchDenseAcrossBoundaries() throws {
-        let g = 13, p = g + 2
+        try Device.withDefaultDevice(.cpu) { try compareSlabs(metal: false) }
+    }
+
+    func testMetalSlabsMatchDenseAcrossBoundaries() throws {
+        try XCTSkipIf(MTLCreateSystemDefaultDevice() == nil, "Metal device unavailable")
+        try compareSlabs(metal: true)
+    }
+
+    private func compareSlabs(metal: Bool) throws {
+        let g = 13
         let lo = MLXArray([Float(-1), -1, -1]), size = MLXArray([Float(2), 2, 2])
         for batch in [2, 4] {
             // Interior sphere, exterior-crossing plane, empty row, and all-positive row.
@@ -50,39 +116,37 @@ final class BatchedSlabTests: XCTestCase {
                 let sdf = MLX.padded(MLXArray(values, [g,g,g]), widths: [IntOrPair(1),IntOrPair(1),IntOrPair(1)], value: MLXArray(Float(-1)))
                 return MarchingCubes.extract(sdf: sdf, bboxMin: lo, bboxSize: size)
             }
-            for metal in [false, true] {
-                for depth in [1, 4, 8, 32] {
-                    var visited: [Int] = []
-                    var reports: [(String, Int, Int)] = []
-                    let slabs = try BatchedSlabMesher.extract(
-                        grid: g, batchSize: batch, depth: depth, queryBatchSize: 97,
-                        bboxMin: lo, bboxSize: size, useMetal: metal, check: {},
-                        evaluate: { range in
-                            visited.append(contentsOf: range)
-                            return MLXArray(fields.flatMap { Array($0[range]) }, [batch,range.count,1])
-                        }, progress: { reports.append(($0,$1,$2)) })
-                    XCTAssertEqual(visited, Array(0..<(g*g*g)), "Every sample evaluated exactly once")
-                    let volume = reports.filter { $0.0 == "volume" }
-                    XCTAssertEqual(volume.map { $0.1 }, Array(1...volume.count))
-                    XCTAssertTrue(volume.allSatisfy { $0.2 == volume.count })
-                    XCTAssertEqual(reports.last?.0, "meshing")
-                    for row in 0..<batch {
-                        let expected = dense[row], actual = slabs[row]
-                        XCTAssertEqual(actual.verts.shape, expected.verts.shape)
-                        let a = actual.verts.asArray(Float.self), b = expected.verts.asArray(Float.self)
-                        XCTAssertLessThanOrEqual(zip(a,b).map { abs($0-$1) }.max() ?? 0, 1e-6)
-                        let f = actual.faces.asArray(Int32.self)
-                        XCTAssertEqual(Self.triangles(f), Self.triangles(expected.faces.asArray(Int32.self)))
-                        let topology = MeshTopology.stats(vertexCount: actual.verts.shape[0], faces: f)
-                        XCTAssertEqual(topology.boundaryEdgeCount, 0, "batch=\(batch) metal=\(metal) depth=\(depth) row=\(row)")
-                        XCTAssertEqual(topology.nonManifoldEdgeCount, 0)
-                        XCTAssertEqual(topology.invalidFaceCount, 0)
-                    }
+            for depth in [1, 4, 8, 32] {
+                var visited: [Int] = []
+                var reports: [(String, Int, Int)] = []
+                let slabs = try BatchedSlabMesher.extract(
+                    grid: g, batchSize: batch, depth: depth, queryBatchSize: 97,
+                    bboxMin: lo, bboxSize: size, useMetal: metal, check: {},
+                    evaluate: { range in
+                        visited.append(contentsOf: range)
+                        return MLXArray(fields.flatMap { Array($0[range]) }, [batch,range.count,1])
+                    }, progress: { reports.append(($0,$1,$2)) })
+                XCTAssertEqual(visited, Array(0..<(g*g*g)), "Every sample evaluated exactly once")
+                let volume = reports.filter { $0.0 == "volume" }
+                XCTAssertEqual(volume.map { $0.1 }, Array(1...volume.count))
+                XCTAssertTrue(volume.allSatisfy { $0.2 == volume.count })
+                XCTAssertEqual(reports.last?.0, "meshing")
+                for row in 0..<batch {
+                    let expected = dense[row], actual = slabs[row]
+                    XCTAssertEqual(actual.verts.shape, expected.verts.shape)
+                    let a = actual.verts.asArray(Float.self), b = expected.verts.asArray(Float.self)
+                    XCTAssertLessThanOrEqual(zip(a,b).map { abs($0-$1) }.max() ?? 0, 1e-6)
+                    let f = actual.faces
+                    XCTAssertEqual(Self.triangles(f), Self.triangles(expected.faces.asArray(Int32.self)))
+                    let topology = MeshTopology.stats(vertexCount: actual.verts.shape[0], faces: f)
+                    XCTAssertEqual(topology.boundaryEdgeCount, 0, "batch=\(batch) metal=\(metal) depth=\(depth) row=\(row)")
+                    XCTAssertEqual(topology.nonManifoldEdgeCount, 0)
+                    XCTAssertEqual(topology.invalidFaceCount, 0)
                 }
             }
         }
         XCTAssertEqual(SlabPlan(grid: g, depth: 4).starts, [0,4,8,12])
-        XCTAssertEqual(p, 15)
+        XCTAssertEqual(SlabPlan(grid: g, depth: 4).padded, 15)
     }
 
     func testSlabCheckStopsFurtherEvaluation() throws {
@@ -99,13 +163,14 @@ final class BatchedSlabTests: XCTestCase {
     func testMetalSlabCheckStopsBeforeExtractionSubmission() throws {
         enum Stop: Error { case backgrounded }
         var checks = 0
-        let sdf = MLXArray([Float(1), -1, -1, -1, -1, -1, -1, -1], [2,2,2])
-        XCTAssertThrowsError(try MetalMarchingCubes.extractIdentified(
-            sdf: sdf, bboxMin: MLXArray([Float(-1),-1,-1]),
-            bboxSize: MLXArray([Float(2),2,2]), check: {
+        try XCTSkipIf(MTLCreateSystemDefaultDevice() == nil, "Metal device unavailable")
+        var accumulator = SlabMeshAccumulator()
+        XCTAssertThrowsError(try MetalMarchingCubes.appendTriangles(
+            sdfFloats: [1,-1,-1,-1,-1,-1,-1,-1], shape: [2,2,2],
+            bboxMinF: [-1,-1,-1], bboxSizeF: [2,2,2], full: [2,2,2], offsetX: 0, check: {
                 checks += 1
                 if checks == 2 { throw Stop.backgrounded }
-            }))
+            }, into: &accumulator))
         XCTAssertEqual(checks, 2)
     }
 
@@ -132,13 +197,15 @@ final class BatchedSlabTests: XCTestCase {
     }
 
     func testRealWeightBatchGeometryColorsAndProgress() throws {
+        let previousLimit = Memory.cacheLimit
+        defer { Memory.cacheLimit = previousLimit }
         Memory.cacheLimit = 256 * 1024 * 1024
         let (renderer, params) = try realParams(batch: 4)
         for batch in [1,2,4] {
             let selected = params.mapValues { $0[0..<batch] }
             let dense = try renderer.extractMeshes(dynamicParams: selected, queryBatchSize: 1024,
                 includeVertexColors: true, gridSizeOverride: 33)
-            for metal in [false,true] {
+            for metal in MTLCreateSystemDefaultDevice() == nil ? [false] : [false, true] {
                 var phases: [String] = []
                 let streamed = try renderer.extractMeshes(dynamicParams: selected, queryBatchSize: 1024,
                     includeVertexColors: true, gridSizeOverride: 33, useMetalMarchingCubes: metal,
@@ -254,6 +321,9 @@ final class BatchedSlabTests: XCTestCase {
         let batch = Int(env["SHAP_E_SLAB_BENCH_BATCH"] ?? "2")!
         let grid = Int(env["SHAP_E_SLAB_BENCH_GRID"] ?? "257")!
         let metal = env["SHAP_E_SLAB_BENCH_METAL"] == "1"
+        try XCTSkipIf(metal && MTLCreateSystemDefaultDevice() == nil, "Metal device unavailable")
+        let previousLimit = Memory.cacheLimit
+        defer { Memory.cacheLimit = previousLimit }
         Memory.cacheLimit = 256 * 1024 * 1024
         let (renderer, params) = try realParams(batch: batch)
         Memory.clearCache()

@@ -46,17 +46,25 @@ struct SlabMeshAccumulator {
         var remap = [Int32](repeating: 0, count: ids.count)
         for (i, id) in ids.enumerated() {
             let global = Self.globalEdge(id, shape: shape, offsetX: offsetX, fullSize: fullSize)
-            if let existing = edgeToIndex[global] {
-                remap[i] = existing
-            } else {
-                let index = Int32(edges.count)
-                edgeToIndex[global] = index
-                remap[i] = index
-                edges.append(global)
-                vertices.append(contentsOf: xyz[(i * 3)..<(i * 3 + 3)])
-            }
+            remap[i] = vertexIndex(global, xyz[i * 3 ..< i * 3 + 3])
         }
         faces.append(contentsOf: triangles.map { remap[Int($0)] })
+    }
+
+    mutating func appendTriangles(xyz: UnsafeBufferPointer<Float>, ids: UnsafeBufferPointer<Int32>) {
+        for (i, id) in ids.enumerated() {
+            let index = vertexIndex(id, xyz[i * 3 ..< i * 3 + 3])
+            faces.append(index)
+        }
+    }
+
+    private mutating func vertexIndex<C: Collection>(_ id: Int32, _ xyz: C) -> Int32 where C.Element == Float {
+        if let index = edgeToIndex[id] { return index }
+        let index = Int32(edges.count)
+        edgeToIndex[id] = index
+        edges.append(id)
+        vertices.append(contentsOf: xyz)
+        return index
     }
 
     /// Same directional edge numbering as dense CPU MC, translated from the local slab.
@@ -72,9 +80,10 @@ struct SlabMeshAccumulator {
         return Int32(globalNX + p * (p - 1) * p + n - nx - ny + offsetX * p * (p - 1))
     }
 
-    mutating func finish() -> (verts: MLXArray, faces: MLXArray) {
+    mutating func finish(sortedByEdge: Bool = true) -> (verts: MLXArray, faces: [Int32]) {
         // Release CPU geometry and stitching maps as soon as this row is finalized.
         defer { self = Self() }
+        if !sortedByEdge { return (MLXArray(vertices, [edges.count, 3]), faces) }
         // Preserve dense CPU vertex ordering; Metal triangle ordering remains unspecified.
         let order = edges.indices.sorted { edges[$0] < edges[$1] }
         var remap = [Int32](repeating: 0, count: order.count)
@@ -85,7 +94,7 @@ struct SlabMeshAccumulator {
             sorted.append(contentsOf: vertices[(old * 3)..<(old * 3 + 3)])
         }
         return (MLXArray(sorted, [order.count, 3]),
-                MLXArray(faces.map { remap[Int($0)] }, [faces.count / 3, 3]))
+                faces.map { remap[Int($0)] })
     }
 }
 
@@ -98,7 +107,7 @@ enum BatchedSlabMesher {
         check: () throws -> Void,
         evaluate: (Range<Int>) throws -> MLXArray,
         progress: STFMeshRenderer.MeshExtractProgress?
-    ) throws -> [(verts: MLXArray, faces: MLXArray)] {
+    ) throws -> [(verts: MLXArray, faces: [Int32])] {
         precondition(grid >= 2 && depth > 0 && queryBatchSize > 0 && batchSize > 0)
         let plan = SlabPlan(grid: grid, depth: depth)
         let p = plan.padded, plane = p * p
@@ -106,8 +115,10 @@ enum BatchedSlabMesher {
         var completed = 0
         var accumulators = [SlabMeshAccumulator](repeating: SlabMeshAccumulator(), count: batchSize)
         var boundary = [[Float]](repeating: [], count: batchSize)
+        try check()
+        let bounds = useMetal ? (bboxMin.asArray(Float.self), bboxSize.asArray(Float.self)) : nil
         for start in plan.starts {
-            try check()
+            if start > 0 { try check() }
             let end = plan.end(start), samples = end - start + 1
             // Only exterior faces stay -1; internal first/last planes are evaluated or shared.
             var slabs = (0..<batchSize).map { b -> [Float] in
@@ -122,13 +133,20 @@ enum BatchedSlabMesher {
                 // Materialize each query before the next; never retain its MLP graph in the slab.
                 let values = try (evaluate(range) + Float(0)).asArray(Float.self)
                 precondition(values.count == batchSize * range.count)
-                for b in 0..<batchSize {
-                    for (j, absolute) in range.enumerated() {
-                        let x = absolute / (grid * grid) + 1 - start
-                        let y = (absolute / grid) % grid + 1
-                        let z = absolute % grid + 1
-                        slabs[b][x * plane + y * p + z] = values[b * range.count + j]
+                // A chunk can start or end mid-row. Copy each contiguous Z span
+                // at the same padded offset for every variation.
+                var absolute = i
+                while absolute < range.upperBound {
+                    let x = absolute / (grid * grid) + 1 - start
+                    let y = (absolute / grid) % grid + 1
+                    let z = absolute % grid
+                    let count = min(grid - z, range.upperBound - absolute)
+                    let dst = x * plane + y * p + z + 1
+                    for b in 0..<batchSize {
+                        let src = b * range.count + (absolute - i)
+                        slabs[b].replaceSubrange(dst ..< dst + count, with: values[src ..< src + count])
                     }
+                    absolute += count
                 }
                 completed += 1
                 progress?("volume", completed, total)
@@ -136,19 +154,24 @@ enum BatchedSlabMesher {
             for b in 0..<batchSize {
                 try check()
                 boundary[b] = Array(slabs[b][((samples - 1) * plane)..<(samples * plane)])
+                defer { slabs[b] = [] }
+                // Preserve the boundary even for skipped slabs. Both backends use > 0.
+                guard slabs[b].contains(where: { $0 > 0 }) else { continue }
                 let shape = [samples, p, p]
-                let sdf = MLXArray(slabs[b], shape)
-                let mesh = useMetal
-                    ? try MetalMarchingCubes.extractIdentified(sdf: sdf, bboxMin: bboxMin,
-                        bboxSize: bboxSize, fullShape: [p, p, p], offsetX: start, check: check)
-                    : MarchingCubes.extractIdentified(sdf: sdf, bboxMin: bboxMin,
-                        bboxSize: bboxSize, fullShape: [p, p, p], offsetX: start)
-                accumulators[b].append(mesh, shape: shape, offsetX: start, fullSize: p)
+                if let bounds {
+                    try MetalMarchingCubes.appendTriangles(sdfFloats: slabs[b], shape: shape,
+                        bboxMinF: bounds.0, bboxSizeF: bounds.1, full: [p, p, p],
+                        offsetX: start, check: check, into: &accumulators[b])
+                } else {
+                    let mesh = MarchingCubes.extractIdentified(sdf: MLXArray(slabs[b], shape),
+                        bboxMin: bboxMin, bboxSize: bboxSize, fullShape: [p, p, p], offsetX: start)
+                    accumulators[b].append(mesh, shape: shape, offsetX: start, fullSize: p)
+                }
             }
         }
         try check()
         progress?("meshing", batchSize, batchSize)
-        var results: [(verts: MLXArray, faces: MLXArray)] = []
+        var results: [(verts: MLXArray, faces: [Int32])] = []
         results.reserveCapacity(batchSize)
         for b in accumulators.indices {
             try check()

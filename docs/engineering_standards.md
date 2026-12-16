@@ -59,6 +59,6 @@ The M3 Max mesh counts in `README.md:114` are a recorded local A/B, not a unit-t
 
 Volume queries default to `queryBatchSize` 65536 (`ShapERuntime.swift#ShapERuntime.generate`, `STFMeshRenderer.swift#STFMeshRenderer.extractMeshes`). `generate(prompt:)` without `batchSize` uses CPU marching cubes (`ShapERuntime.swift:246`). The batch overload and the CLI can pass `useMetalMarchingCubes: true`.
 
-Metal kernels are `countTriangles` and `extractMesh` (`MetalMarchingCubes.swift:51-53`). The library is `Bundle.module` (`MetalMarchingCubes.swift:48`). Both backends read `LookupTable.shared`, which is built from `MC_TABLE` (`MarchingCubes.swift:254`, `MetalMarchingCubes.swift:60`).
+Metal kernels are `countTriangles` and `extractMesh` (`MetalMarchingCubes.swift:51-53`). The library is `Bundle.module` (`MetalMarchingCubes.swift:48`). Both backends read `LookupTable.shared`, which is built from `MC_TABLE` (`MarchingCubes.swift:251`, `MetalMarchingCubes.swift:60`).
 
-Tests that touch MLX pin the default stream to CPU in `setUp` (for example `Text300MTransformerTests.swift#Text300MTransformerTests.setUp`). That does not remove the need for `default.metallib` at process start (`run_tests.sh:3-7`).
+Use `Device.withDefaultDevice(.cpu)` for tests that require CPU execution. Calling `Stream.defaultStream(.cpu)` in isolation only retrieves the stream. That does not remove the need for `default.metallib` at process start (`run_tests.sh:3-7`).

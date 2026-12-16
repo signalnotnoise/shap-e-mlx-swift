@@ -3,7 +3,7 @@
     "repo": "signalnotnoise/shap-e-mlx-swift",
     "branch": "main",
     "verified_commit": "7ed124d1a9b408a84d3b96f0df66c53dd48b3de6",
-    "verified_commit_note": "verified_commit is 7ed124d, which expanded ShapEMeshResult accessors and shifted later ShapERuntime.swift line ranges. This docs commit is a follow-up that retargets those anchors. The checker does not use git history. It does not require verified_commit to equal HEAD or to be an ancestor of HEAD. Every cited line is checked against the working tree, including a source token named after the citation when the sentence has one. This working-tree documentation update retargets moved citations and records MLXRuntimeTensor loading and transformer artifact release; verified_commit remains the original measured source commit, not a claim that these changes exist at that SHA. Further working-tree updates document CLIP text/decoder artifact release and MLXRuntimeTensor regression tests; the original verified_commit is unchanged. The v0.2.0 release documentation updates installation and migration guidance without changing the historical measured source commit. The color-copy update records current generation behavior and adjusts the image overload anchors. The v0.2.1 update documents removal of discarded final text geometry conversions and retargets moved anchors; verified_commit remains the historical measured source commit. The v0.3.0 update validates the MLX Swift 0.33.1 upgrade, makes the docs compiler check follow the manifest, and refreshes dependency/CI anchors; verified_commit remains the historical measured source commit. Batched slab streaming updates source locations and the extraction graph in the isolated feature branch; the historical verified_commit is unchanged. Public extraction strategy selection is documented with full-volume as the default; the historical measured commit remains unchanged. Slab lifetime follow-up releases finalized accumulators and consumed geometry slots, and adds end-to-end strategy/preview coverage; verified_commit remains historical.",
+    "verified_commit_note": "verified_commit is 7ed124d, which expanded ShapEMeshResult accessors and shifted later ShapERuntime.swift line ranges. This docs commit is a follow-up that retargets those anchors. The checker does not use git history. It does not require verified_commit to equal HEAD or to be an ancestor of HEAD. Every cited line is checked against the working tree, including a source token named after the citation when the sentence has one. This working-tree documentation update retargets moved citations and records MLXRuntimeTensor loading and transformer artifact release; verified_commit remains the original measured source commit, not a claim that these changes exist at that SHA. Further working-tree updates document CLIP text/decoder artifact release and MLXRuntimeTensor regression tests; the original verified_commit is unchanged. The v0.2.0 release documentation updates installation and migration guidance without changing the historical measured source commit. The color-copy update records current generation behavior and adjusts the image overload anchors. The v0.2.1 update documents removal of discarded final text geometry conversions and retargets moved anchors; verified_commit remains the historical measured source commit. The v0.3.0 update validates the MLX Swift 0.33.1 upgrade, makes the docs compiler check follow the manifest, and refreshes dependency/CI anchors; verified_commit remains the historical measured source commit. Batched slab streaming updates source locations and the extraction graph in the isolated feature branch; the historical verified_commit is unchanged. Public extraction strategy selection is documented with full-volume as the default; the historical measured commit remains unchanged. Slab lifetime follow-up releases finalized accumulators and consumed geometry slots, and adds end-to-end strategy/preview coverage; verified_commit remains historical. Slab optimization updates describe direct Metal buffer consumption, empty-slab skips and synthetic coverage. The historical measured SHA remains unchanged.",
     "generated_at": "2026-11-27T18:20:00Z",
     "swift_tools_version": "6.3",
     "mlx_swift_constraint": "\"0.33.1\"..<\"0.34.0\"; Package.resolved pins 0.33.1 (revision 4838dd67987ffb10bfa75005cdf5f8766171d3e8). Requires Swift tools 6.3.",
@@ -75,8 +75,8 @@
       },
       {
         "file_path": "Sources/ShapERuntime/STFMeshRenderer.swift",
-        "line_start": 413,
-        "line_end": 468,
+        "line_start": 420,
+        "line_end": 475,
         "symbol": "nerstfForward"
       }
     ],
@@ -101,8 +101,8 @@
       },
       {
         "file_path": "Sources/ShapERuntime/BatchedSlabMesher.swift",
-        "line_start": 92,
-        "line_end": 159,
+        "line_start": 101,
+        "line_end": 182,
         "symbol": "BatchedSlabMesher"
       }
     ],
@@ -958,9 +958,9 @@
       "target": "ShapERuntime",
       "file_path": "Sources/ShapERuntime/MarchingCubes.swift",
       "line_start": 1,
-      "line_end": 261,
+      "line_end": 269,
       "symbol": "MarchingCubes.swift",
-      "summary": "Swift source file, 261 lines."
+      "summary": "Swift source file, 269 lines."
     },
     {
       "id": "Sources/ShapERuntime/MarchingCubes.swift::MarchingCubes@14",
@@ -968,7 +968,7 @@
       "target": "ShapERuntime",
       "file_path": "Sources/ShapERuntime/MarchingCubes.swift",
       "line_start": 14,
-      "line_end": 227,
+      "line_end": 224,
       "symbol": "MarchingCubes",
       "summary": "CPU marching cubes. extract takes an SDF [X, Y, Z] and returns verts [V, 3] and faces [F, 3]."
     },
@@ -991,8 +991,8 @@
       "kind": "class",
       "target": "ShapERuntime",
       "file_path": "Sources/ShapERuntime/MarchingCubes.swift",
-      "line_start": 231,
-      "line_end": 272,
+      "line_start": 228,
+      "line_end": 269,
       "symbol": "LookupTable",
       "summary": "LookupTable maps three consecutive corner pairs per triangle to edge IDs shared by MLX and Metal."
     },
@@ -1112,9 +1112,9 @@
       "target": "ShapERuntime",
       "file_path": "Sources/ShapERuntime/MetalMarchingCubes.swift",
       "line_start": 1,
-      "line_end": 217,
+      "line_end": 196,
       "symbol": "MetalMarchingCubes.swift",
-      "summary": "Swift source file, 217 lines."
+      "summary": "Swift source file, 196 lines."
     },
     {
       "id": "Sources/ShapERuntime/MetalMarchingCubes.swift::MetalMarchingCubesError@6",
@@ -1132,7 +1132,7 @@
       "target": "ShapERuntime",
       "file_path": "Sources/ShapERuntime/MetalMarchingCubes.swift",
       "line_start": 25,
-      "line_end": 235,
+      "line_end": 196,
       "symbol": "MetalMarchingCubes",
       "summary": "Metal marching cubes. Loads countTriangles and extractMesh from Bundle.module and shares LookupTable with the CPU path."
     },
@@ -1152,7 +1152,7 @@
       "target": "ShapERuntime",
       "file_path": "Sources/ShapERuntime/MetalMarchingCubes.swift",
       "line_start": 76,
-      "line_end": 84,
+      "line_end": 89,
       "symbol": "extract",
       "summary": "Swift func extract."
     },
@@ -1756,9 +1756,9 @@
       "target": "ShapERuntime",
       "file_path": "Sources/ShapERuntime/STFMeshRenderer.swift",
       "line_start": 1,
-      "line_end": 548,
+      "line_end": 607,
       "symbol": "STFMeshRenderer.swift",
-      "summary": "Swift source file, 534 lines. The synchronous throwIfMetalNotPermitted guard checks UIKit state on the main actor without isolating mesh extraction."
+      "summary": "Swift source file, 607 lines."
     },
     {
       "id": "Sources/ShapERuntime/STFMeshRenderer.swift::STFMeshRenderer@36",
@@ -1766,7 +1766,7 @@
       "target": "ShapERuntime",
       "file_path": "Sources/ShapERuntime/STFMeshRenderer.swift",
       "line_start": 55,
-      "line_end": 570,
+      "line_end": 577,
       "symbol": "STFMeshRenderer",
       "summary": "Queries the NeRF-STF field and extracts meshes. Default query batch is 65536. Chooses CPU or Metal marching cubes."
     },
@@ -1835,8 +1835,8 @@
       "kind": "func",
       "target": "ShapERuntime",
       "file_path": "Sources/ShapERuntime/STFMeshRenderer.swift",
-      "line_start": 522,
-      "line_end": 532,
+      "line_start": 529,
+      "line_end": 539,
       "symbol": "volumeQueryPoints",
       "summary": "Swift func volumeQueryPoints."
     },
@@ -1845,8 +1845,8 @@
       "kind": "enum",
       "target": "ShapERuntime",
       "file_path": "Sources/ShapERuntime/STFMeshRenderer.swift",
-      "line_start": 574,
-      "line_end": 600,
+      "line_start": 581,
+      "line_end": 607,
       "symbol": "STFRendererError",
       "summary": "Swift enum STFRendererError."
     },
@@ -2486,7 +2486,7 @@
       "target": "ShapERuntime",
       "file_path": "Sources/ShapERuntime/MarchingCubes.metal",
       "line_start": 1,
-      "line_end": 175,
+      "line_end": 173,
       "symbol": "MarchingCubes.metal",
       "summary": "Metal kernels countTriangles and extractMesh. Bundled via Package.swift resources."
     },
@@ -2565,8 +2565,8 @@
       "kind": "func",
       "target": "ShapERuntime",
       "file_path": "Sources/ShapERuntime/STFMeshRenderer.swift",
-      "line_start": 398,
-      "line_end": 409,
+      "line_start": 405,
+      "line_end": 416,
       "symbol": "meshRow",
       "summary": "Sample and mesh one projected row before coloring it."
     },
@@ -2575,8 +2575,8 @@
       "kind": "func",
       "target": "ShapERuntime",
       "file_path": "Sources/ShapERuntime/STFMeshRenderer.swift",
-      "line_start": 534,
-      "line_end": 547,
+      "line_start": 541,
+      "line_end": 554,
       "symbol": "volumePointChunk",
       "summary": "Decode a range of absolute grid indices into XYZ coordinates."
     },
@@ -2585,7 +2585,7 @@
       "kind": "file",
       "file_path": "Sources/ShapERuntime/BatchedSlabMesher.swift",
       "line_start": 1,
-      "line_end": 151
+      "line_end": 182
     },
     {
       "id": "Sources/ShapERuntime/BatchedSlabMesher.swift::IdentifiedMesh",
@@ -2608,30 +2608,32 @@
       "kind": "type",
       "file_path": "Sources/ShapERuntime/BatchedSlabMesher.swift",
       "line_start": 35,
-      "line_end": 90,
-      "symbol": "SlabMeshAccumulator"
+      "line_end": 99,
+      "symbol": "SlabMeshAccumulator",
+      "summary": "Welds CPU meshes or raw Metal vertex streams by global edge ID and finalizes host faces and MLX vertices."
     },
     {
       "id": "Sources/ShapERuntime/BatchedSlabMesher.swift::BatchedSlabMesher",
       "kind": "type",
       "file_path": "Sources/ShapERuntime/BatchedSlabMesher.swift",
-      "line_start": 92,
-      "line_end": 159,
-      "symbol": "BatchedSlabMesher"
+      "line_start": 101,
+      "line_end": 182,
+      "symbol": "BatchedSlabMesher",
+      "summary": "Copies contiguous query spans, preserves shared planes and skips nonpositive slabs before CPU or Metal extraction."
     },
     {
       "id": "file:Tests/ShapERuntimeTests/BatchedSlabTests.swift",
       "kind": "file",
       "file_path": "Tests/ShapERuntimeTests/BatchedSlabTests.swift",
       "line_start": 1,
-      "line_end": 221
+      "line_end": 390
     },
     {
       "id": "Tests/ShapERuntimeTests/BatchedSlabTests.swift::BatchedSlabTests",
       "kind": "type",
       "file_path": "Tests/ShapERuntimeTests/BatchedSlabTests.swift",
-      "line_start": 8,
-      "line_end": 285,
+      "line_start": 9,
+      "line_end": 355,
       "symbol": "BatchedSlabTests"
     },
     {
@@ -2643,13 +2645,13 @@
     },
     {
       "id": "type:MeshExtractionStrategy",
-      "kind": "class",
+      "kind": "enum",
       "target": "ShapERuntime",
       "file_path": "Sources/ShapERuntime/STFMeshRenderer.swift",
       "line_start": 36,
       "line_end": 53,
       "symbol": "MeshExtractionStrategy",
-      "summary": "Queries the NeRF-STF field and extracts meshes. Default query batch is 65536. Chooses CPU or Metal marching cubes."
+      "summary": "Selects full-volume extraction or opt-in batched slab streaming."
     }
   ],
   "edges": [
@@ -2849,7 +2851,7 @@
     "ImageParity.swift:98": "d2e55f0c0fb484e27343dcc979fad4eebcd7f0047dd02818a8de996352985e27",
     "MetalMarchingCubes.swift:51-53": "b653fc2a25bd182889115a1fca5756118c23a258012901f55e9bd157ac423f09",
     "MetalMarchingCubes.swift:48": "4920defeacb16ba37cefd71d97af9e8a504d875bd2ba2658f1b292e7e18baf3e",
-    "MarchingCubes.swift:254": "9b30f79dd2416bfa3306eeb1bb42a7ce9090d8241fce8719c4f60aeccdd7ac6b",
+    "MarchingCubes.swift:251": "9b30f79dd2416bfa3306eeb1bb42a7ce9090d8241fce8719c4f60aeccdd7ac6b",
     "MetalMarchingCubes.swift:60": "f8799ff35b7476cdcaff02f048833b8b139a20e07dd7b8fdf37e0fb561ab5602",
     "run_tests.sh:3-7": "b69664e7dd8bfcb440ea6f092cd3179ccdf0740a7ec5bc703c28d34e672ee944",
     "Sources/ShapERuntime/Models/embeddings/ClipSimpleTokenizer.swift:29": "a0a487fa29d189cd3a486fc5d1735b4df5bd035a7fa33510c32250265dfcb45a",

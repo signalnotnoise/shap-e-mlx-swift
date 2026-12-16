@@ -288,7 +288,7 @@ public final class STFMeshRenderer: @unchecked Sendable {
         guard queryBatchSize > 0 else { throw STFRendererError.invalidQueryBatchSize(queryBatchSize) }
 
         let batchSize = try dynamicBatchSize(dynamicParams)
-        var streamed: [(verts: MLXArray, faces: MLXArray)]
+        var streamed: [(verts: MLXArray, faces: [Int32])]
         if batchSize > 1, let depth = slabDepth {
             streamed = try BatchedSlabMesher.extract(
                 grid: activeGrid, batchSize: batchSize, depth: min(depth, activeGrid + 1),
@@ -313,12 +313,20 @@ public final class STFMeshRenderer: @unchecked Sendable {
             let volumeProgress: MeshExtractProgress? = progress.map { report in
                 { phase, step, total in report(phase, b * total + step, batchSize * total) }
             }
-            let (verts, faces) = try streamed.popLast() ?? meshRow(
-                paramsI, queryBatchSize: queryBatchSize, grid: activeGrid,
-                useMetal: useMetalMarchingCubes, volumeProgress: volumeProgress,
-                beforeMeshing: { finalProgress?("meshing", batchSize, batchSize) }
-            )
-            guard faces.shape[0] > 0 else {
+            let verts: MLXArray
+            let fi: [Int32]
+            if let row = streamed.popLast() {
+                (verts, fi) = row
+            } else {
+                let row = try meshRow(
+                    paramsI, queryBatchSize: queryBatchSize, grid: activeGrid,
+                    useMetal: useMetalMarchingCubes, volumeProgress: volumeProgress,
+                    beforeMeshing: { finalProgress?("meshing", batchSize, batchSize) }
+                )
+                verts = row.0
+                fi = row.1.asType(.int32).asArray(Int32.self)
+            }
+            guard !fi.isEmpty else {
                 meshes.append(try emptyMeshResult(artifactInfo: artifactInfo))
                 continue
             }
@@ -371,10 +379,9 @@ public final class STFMeshRenderer: @unchecked Sendable {
             }
 
             let vf  = verts.asType(.float32).asArray(Float.self)
-            let fi  = faces.asType(.int32).asArray(Int32.self)
             let vT  = try RuntimeTensor(name: "verts", shape: verts.shape, dataType: .float32,
                                         data: vf.withUnsafeBufferPointer { Data(buffer: $0) })
-            let fT  = try RuntimeTensor(name: "faces", shape: faces.shape, dataType: .int32,
+            let fT  = try RuntimeTensor(name: "faces", shape: [fi.count / 3, 3], dataType: .int32,
                                         data: fi.withUnsafeBufferPointer { Data(buffer: $0) })
 
             let bboxMinF = bboxMin.asArray(Float.self)

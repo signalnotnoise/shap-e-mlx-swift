@@ -61,3 +61,20 @@ Public API follow-up validation: the full Release suite executed 59 tests with o
 Finalization now resets each consumed CPU accumulator, and renderer packaging pops each completed MLX geometry slot in variation order. This removes references to already-consumed source geometry; the current conversion still overlaps source and destination storage. Peak memory has not been remeasured for this follow-up.
 
 The focused Release slab suite passed its five previously enabled tests (including real-weight batches 1/2/4); the benchmark remained intentionally skipped. The new end-to-end test initially assumed every preview had colors, then was corrected to validate absent colors for empty previews. Its rerun passed for text, MLX-image and CGImage inputs with both strategies, final progress totals, preview/final geometry and color equivalence, and retained preview access. All six enabled slab tests therefore passed across those runs. Ten Python tests, documentation verification (242 nodes), and whitespace checks passed.
+
+## Direct Metal buffer and slab copy follow-up, 2026-12-16
+
+Repeated all eight configurations after the lifetime fixes, contiguous Z-span copies, nonpositive-slab skip, single-pass global vertex welding and host-side slab face packaging. The same Release build ran in fresh test processes with the method above. The new output directory is `/tmp/shape-opt-grid257`. Each value represents one run, in seconds or decimal GB.
+
+| Batch | MC backend | Dense seconds | Slab seconds | Dense MLX peak GB | Slab MLX peak GB | Dense sampled RSS GB | Slab sampled RSS GB |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2 | CPU/MLX | 13.41 | 13.84 | 6.960 | 0.259 | 2.002 | 1.866 |
+| 2 | Metal | 13.16 | 13.07 | 0.315 | 0.259 | 2.001 | 1.986 |
+| 4 | CPU/MLX | 27.31 | 27.52 | 6.962 | 0.263 | 2.052 | 2.005 |
+| 4 | Metal | 26.02 | 26.02 | 0.317 | 0.263 | 1.333 | 1.886 |
+
+Peak MLX allocation fell about 96% for CPU/MLX and 17–18% for Metal relative to the current dense controls. Batch-four Metal RSS increased by about 0.55 GB. These single measurements do not establish an overall RSS reduction or a general speedup.
+
+All 24 row records including controls matched the dense CPU/MLX reference under a bijective vertex mapping with identical oriented triangles. Maximum vertex distance was 2.15e-7 and maximum absolute channel difference was 1.40e-5. No boundary or nonmanifold edges were found.
+
+The full macOS Release suite passed 61 tests with the separate benchmark skipped. All eight benchmark invocations passed. Generic iOS compilation, ten Python tests and documentation checks passed. Metal was available and exercised locally. The no-device skip path was inspected but was not run on a machine without Metal.

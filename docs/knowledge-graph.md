@@ -73,3 +73,5 @@ See [batched slab validation](validation/2026-12-15-batched-slabs.md) for the re
 Slab accumulators release source storage during finalization; renderer geometry slots are consumed as results are packaged. End-to-end strategy tests cover text and both image overloads, including partial previews.
 
 Independent-seed and slab generation tests share the full-bundle opt-in described in [Build, CI and testing](wiki/03-Build-CI-and-Testing.md). Tokenizer tests also support text-only installations.
+
+Full-volume and slab Metal marching cubes both use the foreground guard before each command submission. Interrupted submissions leave shared output unread.

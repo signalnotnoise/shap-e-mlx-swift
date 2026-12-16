@@ -5,7 +5,7 @@ import UIKit
 #endif
 
 /// IOGPU terminates the process if we `MLX.eval` after the scene backgrounds.
-private func throwIfMetalNotPermitted() throws {
+func throwIfMetalNotPermitted() throws {
     try Task.checkCancellation()
 #if os(iOS) || os(visionOS)
     let state: UIApplication.State
@@ -221,6 +221,7 @@ public final class STFMeshRenderer: @unchecked Sendable {
         guard field.ndim == 3 else {
             throw STFRendererError.invalidPositionsShape(field.shape)
         }
+        try throwIfMetalNotPermitted()
         let padded = MLX.padded(
             field,
             widths: [IntOrPair(1), IntOrPair(1), IntOrPair(1)],

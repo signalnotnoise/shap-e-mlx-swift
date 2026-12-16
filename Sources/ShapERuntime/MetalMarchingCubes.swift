@@ -79,11 +79,13 @@ public enum MetalMarchingCubes {
         bboxMin: MLXArray,
         bboxSize: MLXArray
     ) throws -> (verts: MLXArray, faces: MLXArray) {
+        try throwIfMetalNotPermitted()
         var accumulator = SlabMeshAccumulator()
         // Dense inputs may be strided. Slabs already have contiguous host storage.
         try appendTriangles(sdfFloats: (sdf + Float(0)).asArray(Float.self), shape: sdf.shape,
             bboxMinF: bboxMin.asArray(Float.self), bboxSizeF: bboxSize.asArray(Float.self),
-            full: sdf.shape, offsetX: 0, check: { try Task.checkCancellation() }, into: &accumulator)
+            full: sdf.shape, offsetX: 0, check: throwIfMetalNotPermitted, into: &accumulator)
+        try throwIfMetalNotPermitted()
         let mesh = accumulator.finish(sortedByEdge: false)
         return (mesh.verts, MLXArray(mesh.faces, [mesh.faces.count / 3, 3]))
     }

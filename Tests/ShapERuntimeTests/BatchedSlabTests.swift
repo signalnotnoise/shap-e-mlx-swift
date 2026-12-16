@@ -160,18 +160,47 @@ final class BatchedSlabTests: XCTestCase {
         XCTAssertEqual(evaluations, 2)
     }
 
-    func testMetalSlabCheckStopsBeforeExtractionSubmission() throws {
-        enum Stop: Error { case backgrounded }
-        var checks = 0
+    func testMetalSlabCheckStopsBeforeEitherSubmission() throws {
         try XCTSkipIf(MTLCreateSystemDefaultDevice() == nil, "Metal device unavailable")
-        var accumulator = SlabMeshAccumulator()
-        XCTAssertThrowsError(try MetalMarchingCubes.appendTriangles(
-            sdfFloats: [1,-1,-1,-1,-1,-1,-1,-1], shape: [2,2,2],
-            bboxMinF: [-1,-1,-1], bboxSizeF: [2,2,2], full: [2,2,2], offsetX: 0, check: {
-                checks += 1
-                if checks == 2 { throw Stop.backgrounded }
-            }, into: &accumulator))
-        XCTAssertEqual(checks, 2)
+        for stopAt in [1, 2] {
+            var checks = 0
+            var accumulator = SlabMeshAccumulator()
+            XCTAssertThrowsError(try MetalMarchingCubes.appendTriangles(
+                sdfFloats: [1,-1,-1,-1,-1,-1,-1,-1], shape: [2,2,2],
+                bboxMinF: [-1,-1,-1], bboxSizeF: [2,2,2], full: [2,2,2], offsetX: 0, check: {
+                    checks += 1
+                    if checks == stopAt { throw ShapERuntimeError.gpuNotForeground }
+                }, into: &accumulator)) { error in
+                    guard case ShapERuntimeError.gpuNotForeground = error else {
+                        return XCTFail("Unexpected error: \(error)")
+                    }
+                }
+            XCTAssertEqual(checks, stopAt)
+            XCTAssertTrue(accumulator.finish().faces.isEmpty)
+        }
+    }
+
+    func testCancellationAfterSlabQueryStopsBeforeMeshing() async throws {
+        let work = Task {
+            var evaluations = 0
+            do {
+                _ = try BatchedSlabMesher.extract(
+                    grid: 3, batchSize: 2, depth: 4, queryBatchSize: 27,
+                    bboxMin: MLXArray([Float(-1),-1,-1]), bboxSize: MLXArray([Float(2),2,2]),
+                    useMetal: true, check: throwIfMetalNotPermitted,
+                    evaluate: { range in
+                        evaluations += 1
+                        return MLX.ones([2,range.count,1])
+                    }, progress: { phase, _, _ in
+                        if phase == "volume" { withUnsafeCurrentTask { $0?.cancel() } }
+                        else { XCTFail("Unexpected phase after cancellation: \(phase)") }
+                    })
+                XCTFail("Cancelled extraction returned geometry")
+            } catch is CancellationError {
+                XCTAssertEqual(evaluations, 1)
+            }
+        }
+        try await work.value
     }
 
     private func realParams(batch: Int) throws -> (STFMeshRenderer, [String: MLXArray]) {

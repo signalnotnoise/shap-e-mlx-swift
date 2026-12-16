@@ -78,3 +78,9 @@ Peak MLX allocation fell about 96% for CPU/MLX and 17–18% for Metal relative t
 All 24 row records including controls matched the dense CPU/MLX reference under a bijective vertex mapping with identical oriented triangles. Maximum vertex distance was 2.15e-7 and maximum absolute channel difference was 1.40e-5. No boundary or nonmanifold edges were found.
 
 The full macOS Release suite passed 61 tests with the separate benchmark skipped. All eight benchmark invocations passed. Generic iOS compilation, ten Python tests and documentation checks passed. Metal was available and exercised locally. The no-device skip path was inspected but was not run on a machine without Metal.
+
+## PR 7 foreground and cancellation follow-up
+
+Both Metal extraction strategies now check foreground state and Swift task cancellation before submitting each pass. The macOS Debug suite ran 63 tests with 55 passes and eight optional skips. The new tests cancel a task from the final volume callback and separately inject a foreground error before each Metal command submission. Neither interrupted submission appended geometry. Shared output reads remain scoped to completed buffers.
+
+Generic iOS and visionOS device builds passed. Xcode could not connect to the simulator service hub on either platform, so the simulator attempts were stopped before tests ran. Xcode rejected the package's tool-hosted test target on a physical iPhone because it requires a host app. No physical visionOS destination was available. Real app background and resume transitions remain unverified. A foreground check cannot prevent a state change after a GPU command has been submitted.

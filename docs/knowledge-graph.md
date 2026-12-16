@@ -71,3 +71,5 @@ See [batched slab validation](validation/2026-12-15-batched-slabs.md) for the re
 `STFMeshRenderer.swift#MeshExtractionStrategy` selects `.fullVolume` (default) or `.slabStreaming(depth:)` through all public generation overloads and the renderer.
 
 Slab accumulators release source storage during finalization; renderer geometry slots are consumed as results are packaged. End-to-end strategy tests cover text and both image overloads, including partial previews.
+
+Independent-seed and slab generation tests share the full-bundle opt-in described in [Build, CI and testing](wiki/03-Build-CI-and-Testing.md). Tokenizer tests also support text-only installations.

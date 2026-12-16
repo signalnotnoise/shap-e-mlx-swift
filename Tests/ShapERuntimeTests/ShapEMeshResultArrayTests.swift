@@ -104,8 +104,9 @@ extension ShapEMeshResultArrayTests {
 
     func testVariationsMatchIndependentSeeds() async throws {
         let env = ProcessInfo.processInfo.environment
-        guard let path = env["SHAP_E_BUNDLE"], let bpe = env["SHAP_E_BPE"] else {
-            throw XCTSkip("Set SHAP_E_BUNDLE and SHAP_E_BPE for real-weight variation checks.")
+        guard let path = env["SHAP_E_SLAB_TEST_BUNDLE"], !path.isEmpty,
+              let bpe = env["SHAP_E_BPE"], !bpe.isEmpty else {
+            throw XCTSkip("Set SHAP_E_SLAB_TEST_BUNDLE to a full text and image bundle and SHAP_E_BPE to its vocabulary.")
         }
         let runtime = try ShapERuntime(modelBundleURL: URL(fileURLWithPath: path),
                                        bpeVocabularyURL: URL(fileURLWithPath: bpe))

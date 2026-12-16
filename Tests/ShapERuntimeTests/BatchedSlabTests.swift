@@ -196,6 +196,44 @@ final class BatchedSlabTests: XCTestCase {
         return (runtime.renderer, params)
     }
 
+    // Dense Metal emits triangles in arbitrary order. Match each vertex once
+    // by position, then reuse the same mapping for connectivity and colors.
+    private func nearestVertices(_ actual: [Float], _ reference: [Float]) -> [Int] {
+        var mapping: [Int] = []
+        for i in stride(from: 0, to: actual.count, by: 3) {
+            var best = Float.infinity
+            var closest = 0
+            for j in stride(from: 0, to: reference.count, by: 3) {
+                let dx = actual[i] - reference[j]
+                let dy = actual[i + 1] - reference[j + 1]
+                let dz = actual[i + 2] - reference[j + 2]
+                let distance = dx * dx + dy * dy + dz * dz
+                if distance < best {
+                    best = distance
+                    closest = j / 3
+                }
+            }
+            mapping.append(closest)
+        }
+        return mapping
+    }
+
+    private func maximumError(_ actual: [Float], _ reference: [Float],
+                              mapping: [Int], channels: Int) -> Float {
+        guard actual.count == reference.count, actual.count == mapping.count * channels else {
+            return .infinity
+        }
+        var largest: Float = 0
+        for (i, j) in mapping.enumerated() {
+            for c in 0..<channels {
+                let difference = abs(actual[i * channels + c] - reference[j * channels + c])
+                guard difference.isFinite else { return .infinity }
+                largest = max(largest, difference)
+            }
+        }
+        return largest
+    }
+
     func testRealWeightBatchGeometryColorsAndProgress() throws {
         let previousLimit = Memory.cacheLimit
         defer { Memory.cacheLimit = previousLimit }
@@ -219,24 +257,19 @@ final class BatchedSlabTests: XCTestCase {
                     XCTAssertGreaterThan(b.faces.elementCount, 0)
                     XCTAssertEqual(a.vertices.shape, b.vertices.shape)
                     let av = try a.vertices.float32Values(), bv = try b.vertices.float32Values()
-                    // Single-item Metal retains its atomic emission order, unlike stitched
-                    // slabs sorted by global edge ID. Compare geometry through a bijection.
+                    guard av.count == bv.count else { return XCTFail("Vertex counts differ") }
                     let vertexCount = av.count / 3
-                    let mapping: [Int] = (batch == 1 && metal) ? (0..<vertexCount).map { i in
-                        (0..<vertexCount).min { j, k in
-                            (0..<3).reduce(Float(0)) { $0 + pow(av[i*3+$1] - bv[j*3+$1], 2) }
-                            < (0..<3).reduce(Float(0)) { $0 + pow(av[i*3+$1] - bv[k*3+$1], 2) }
-                        }!
-                    } : Array(0..<vertexCount)
+                    let mapping = batch == 1 && metal ? nearestVertices(av, bv) : Array(0..<vertexCount)
                     XCTAssertEqual(Set(mapping).count, vertexCount)
                     let remappedFaces = try a.faces.int32Values().map { Int32(mapping[Int($0)]) }
                     XCTAssertEqual(Self.triangles(remappedFaces), Self.triangles(try b.faces.int32Values()))
-                    let delta = (0..<av.count).map { abs(av[$0] - bv[mapping[$0/3]*3+$0%3]) }.max() ?? 0
+                    let delta = maximumError(av, bv, mapping: mapping, channels: 3)
                     XCTAssertLessThan(delta, 2.0 / 32 / 100)
                     let ca = try XCTUnwrap(a.vertexChannels?["RGBA"]).float32Values()
                     let cb = try XCTUnwrap(b.vertexChannels?["RGBA"]).float32Values()
                     XCTAssertEqual(ca.count, cb.count)
-                    XCTAssertLessThan((0..<ca.count).map { abs(ca[$0] - cb[mapping[$0/4]*4+$0%4]) }.max() ?? 0, 1.0/255)
+                    let colorError = maximumError(ca, cb, mapping: mapping, channels: 4)
+                    XCTAssertLessThan(colorError, 1.0 / 255)
                 }
             }
         }

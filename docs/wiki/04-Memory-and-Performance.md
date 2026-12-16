@@ -67,7 +67,7 @@ Each slab owns disjoint padded-grid cells and shares its final sample plane with
 
 All SDF samples are evaluated once. Volume progress counts slab query chunks; the terminal meshing notification follows all slabs, and color progress retains its final-row behavior. Cancellation/foreground checks run before slab queries and each row’s extraction; Metal checks again before each command-buffer submission. Colors are evaluated per row after stitching, preserving mesh order and the existing channel layout.
 
-`testVariationsMatchIndependentSeeds` runs with `SHAP_E_BUNDLE` and `SHAP_E_BPE` pointing to full weights and vocabulary. It checks text and image batch order, face indices, positions and RGBA against single-seed CPU marching cubes.
+`testVariationsMatchIndependentSeeds` runs with `SHAP_E_SLAB_TEST_BUNDLE` and `SHAP_E_BPE` pointing to full weights and vocabulary. It checks text and image batch order, face indices, positions and RGBA against single-seed CPU marching cubes.
 
 The implementation and grid-257 batch-2/batch-4 comparisons are recorded in [the slab validation report](../validation/2026-12-15-batched-slabs.md).
 
